@@ -1,0 +1,32 @@
+{{!-- ArcHUD's settings window (board Rounds 55–59): sections down the left, one page at a time. --}}
+<div class="acf">
+  <nav class="acf-nav" aria-label="{{localize 'ARCHUD.Settings.Title'}}">
+    <div class="acf-power">
+      <i class="fa-solid fa-swords"></i><b>ArcHUD</b><span class="sp"></span>
+      <button type="button" class="asm-sw {{#if on}}on{{/if}}" role="switch" aria-checked="{{#if on}}true{{else}}false{{/if}}" aria-label="ArcHUD" data-power data-tooltip="{{#if on}}{{localize 'ARCHUD.Settings.TurnOff'}}{{else}}{{localize 'ARCHUD.Settings.TurnOn'}}{{/if}}"><i></i></button>
+    </div>
+    {{#each nav}}
+    <small>{{label}}{{#if gm}} <em>GM</em>{{/if}}</small>
+    {{#each items}}<button type="button" class="acf-it {{#if on}}on{{/if}}" data-action="section" data-section="{{id}}" aria-current="{{#if on}}page{{else}}false{{/if}}"><i class="fa-solid {{icon}}"></i><span>{{label}}</span></button>{{/each}}
+    {{/each}}
+  </nav>
+  <div class="acf-main">
+    <div class="acf-page {{#if page.theme}}theme{{/if}}">
+      {{#if page.theme}}
+      {{> "modules/archud-pf2e/templates/settings/theme.hbs" theme=page.theme}}
+      {{else}}
+      <h3>{{page.title}}{{#if page.gm}}<em>GM</em>{{/if}}</h3>
+      {{#each page.rows}}{{> "modules/archud-pf2e/templates/settings/row.hbs"}}{{/each}}
+      {{#if page.keys}}
+      {{#each page.keys}}<div class="asm-row"><span class="lb">{{label}}</span><span class="asm-key"><span class="{{#if set}}set{{/if}}">{{text}}</span></span></div>{{/each}}
+      <div class="acf-keys"><button type="button" class="acf-btn" data-keys><i class="fa-solid fa-keyboard"></i>{{localize "ARCHUD.Settings.Controls"}}</button></div>
+      {{/if}}
+      {{/if}}
+    </div>
+    <footer class="acf-foot">
+      {{#if page.canReset}}<button type="button" class="acf-btn ghost" data-action="resetSection">{{localize "ARCHUD.Settings.Reset"}}</button>{{/if}}
+      <span class="sp"></span>
+      <button type="button" class="acf-btn" data-action="closeConfig">{{localize "ARCHUD.Settings.Close"}}</button>
+    </footer>
+  </div>
+</div>

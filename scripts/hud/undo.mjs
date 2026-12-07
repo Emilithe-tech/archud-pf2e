@@ -1,0 +1,144 @@
+/**
+ * Economy-only undo. Each record stores the turn economy (actions, reactions,
+ * attacks taken for MAP) from before an action or a movement. Undoing restores
+ * that economy and, for movement, reverts the token's recorded move. It never
+ * edits the character sheet, items or effects, and chat cards stay as posted.
+ */
+import { MODULE_ID } from "./constants.mjs";
+import { bundleEnv } from "./pf2e.mjs";
+import { bundleAttacks, bundleSpent, storedBundle, takeCredit } from "./bundles.mjs";
+import { canUpdateCombatant, combatantForActor, economySnapshot, getCombatEconomy, isActiveCombatant, movementActionCost, movementDistanceForHistory, turnMovementHistory } from "./economy.mjs";
+
+const MAX_HISTORY = 20;
+
+export function getHudUndoHistory(actor, combat = globalThis.game?.combat) {
+  const combatant = combatantForActor(actor, combat);
+  const history = combatant?.flags?.[MODULE_ID]?.undoHistory;
+  const user = globalThis.game?.user;
+  return (Array.isArray(history) ? history : [])
+    .filter(record => record?.actorId === actor?.id && (user?.isGM || !record.userId || record.userId === user?.id));
+}
+
+export function getHudUndoRecord(actor, combat = globalThis.game?.combat) {
+  return getHudUndoHistory(actor, combat).at(-1) ?? null;
+}
+
+function allHistory(combatant) {
+  const history = combatant?.flags?.[MODULE_ID]?.undoHistory;
+  return Array.isArray(history) ? history : [];
+}
+
+export function actionUndoRecord(actor, action, economyBefore) {
+  return {
+    version: 1,
+    type: "action",
+    actionId: String(action?.id ?? ""),
+    actionName: String(action?.name ?? "Action"),
+    actorId: actor?.id ?? "",
+    userId: globalThis.game?.user?.id ?? "",
+    economy: economySnapshot(economyBefore),
+    createdAt: Date.now()
+  };
+}
+
+/** Flag changes that append a record to the combatant's undo history. */
+export function appendUndoChanges(combatant, record) {
+  const history = [...allHistory(combatant), record].slice(-MAX_HISTORY);
+  return { [`flags.${MODULE_ID}.undoHistory`]: history };
+}
+
+/** Make a completed token move pay for its Strides and become undoable. */
+export async function recordHudMovement(token, movement, user, combat = globalThis.game?.combat) {
+  const actor = token?.actor;
+  const combatant = combatantForActor(actor, combat);
+  if (!actor || !combatant || !canUpdateCombatant(combatant) || user?.id !== globalThis.game?.user?.id) return false;
+  // Being shoved or dragged on someone else's turn doesn't cost the creature its actions.
+  if (!isActiveCombatant(combatant, combat)) return false;
+  const movementId = movement?.id ?? token.movementHistory?.at?.(-1)?.movementId;
+  if (!movementId || !token.movementHistory?.some?.(waypoint => waypoint.movementId === movementId)) return false;
+  const latest = getHudUndoRecord(actor, combat);
+  if (latest?.type === "movement" && latest.movementId === movementId) return false;
+  const economy = getCombatEconomy(actor, combat);
+  if (!economy) return false;
+  const history = turnMovementHistory(token, economy.movementStart);
+  const first = history.findIndex(waypoint => waypoint.movementId === movementId);
+  if (first < 0) return false;
+  const prior = first > 0 ? history.slice(0, first) : [];
+  const priorCost = movementActionCost(movementDistanceForHistory(token, prior), economy.speed);
+  const totalCost = movementActionCost(movementDistanceForHistory(token, history), economy.speed);
+  const additional = Math.max(0, totalCost - priorCost);
+  const before = economySnapshot(economy, combat);
+  // Strides an activity already paid for (Sudden Charge: "Stride twice") come first.
+  const env = bundleEnv(actor);
+  let [bundle, held] = before.bundle ? takeCredit(before.bundle, "move", additional, null, env) : [null, 0];
+  const paid = additional - held;
+  let attacks = before.attacks;
+  // Paying for movement the activity doesn't hold ends it.
+  if (bundle && (paid > 0 || bundleSpent(bundle, env))) { attacks += bundleAttacks(bundle); bundle = null; }
+  const next = { ...before, actions: Math.max(0, before.actions - paid), attacks, bundle: storedBundle(bundle) };
+  const record = {
+    version: 1,
+    type: "movement",
+    actionName: additional === 1 ? "Stride" : additional > 1 ? `Stride ×${additional}` : "Movement",
+    partOf: held ? before.bundle.name : "",
+    actorId: actor.id,
+    userId: user.id,
+    tokenUuid: token.uuid ?? "",
+    movementId,
+    actionCost: paid,
+    economy: before,
+    createdAt: Date.now()
+  };
+  await combatant.update({ [`flags.${MODULE_ID}.economy`]: next, ...appendUndoChanges(combatant, record) });
+  return true;
+}
+
+async function resolveToken(uuid, fallback) {
+  if (!uuid) return fallback ?? null;
+  const resolved = globalThis.fromUuidSync?.(uuid) ?? await globalThis.fromUuid?.(uuid);
+  return resolved ?? fallback ?? null;
+}
+
+export async function undoLastHudAction(actor, combat = globalThis.game?.combat) {
+  const combatant = combatantForActor(actor, combat);
+  const visible = getHudUndoHistory(actor, combat);
+  const record = visible.at(-1) ?? null;
+  if (!combatant || !record || !canUpdateCombatant(combatant)) return { success: false, reason: "There is nothing to undo this turn." };
+  const remaining = allHistory(combatant).filter(entry => entry !== record);
+  try {
+    if (record.type === "movement") {
+      const token = await resolveToken(record.tokenUuid, combatant.token);
+      if (!token?.revertRecordedMovement || !await token.revertRecordedMovement(record.movementId)) {
+        return { success: false, reason: "That movement can no longer be undone." };
+      }
+    }
+    const changes = { [`flags.${MODULE_ID}.undoHistory`]: remaining };
+    if (record.economy) changes[`flags.${MODULE_ID}.economy`] = { ...record.economy };
+    await combatant.update(changes);
+    const itemId = String(record.actionId ?? "").startsWith("item:") ? record.actionId.slice(5) : "";
+    if (itemId && actor?.flags?.[MODULE_ID]?.recharge?.[itemId] && actor.isOwner) await actor.unsetFlag(MODULE_ID, `recharge.${itemId}`);
+    return { success: true, actionName: record.actionName, type: record.type, remaining: remaining.length };
+  } catch (error) {
+    console.error(`${MODULE_ID} | Could not undo the last HUD action`, error);
+    return { success: false, reason: "The last action could not be undone.", error };
+  }
+}
+
+/** Rewind newest-first through the selected entry. */
+export async function undoHudActionsThrough(actor, historyIndex, combat = globalThis.game?.combat) {
+  const history = getHudUndoHistory(actor, combat);
+  const targetIndex = Math.floor(Number(historyIndex));
+  if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= history.length) {
+    return { success: false, reason: "That history entry is no longer available." };
+  }
+  const selected = history[targetIndex];
+  const undone = [];
+  for (let index = history.length - 1; index >= targetIndex; index -= 1) {
+    const result = await undoLastHudAction(actor, combat);
+    if (!result.success) {
+      return { ...result, partial: undone.length > 0, undone, reason: undone.length ? `${result.reason} ${undone.length} newer entries were already undone.` : result.reason };
+    }
+    undone.push(result.actionName);
+  }
+  return { success: true, actionName: selected.actionName, count: undone.length, undone, remaining: targetIndex };
+}

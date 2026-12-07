@@ -1,0 +1,31 @@
+<div class="ah-gxrows">
+  {{#each groups}}
+  <div class="ah-gxr" data-group="{{id}}">
+    <span class="ah-gxcap">{{caption}}</span>
+    <div class="ah-gls">
+      {{#each items}}
+      {{#if (eq kind "stepper")}}
+      <span class="ah-gsz" data-hud-stepper {{#if tooltip}}data-tooltip="{{tooltip}}" data-tooltip-direction="UP"{{/if}}>
+        <span class="ah-spip"><span class="ah-gszm">{{mod}}</span></span>
+        <span class="ah-gszc"><button type="button" data-action="stepSize" data-delta="-1" aria-label="{{localize 'ARCHUD.ActionHud.Overwatch.Tighter'}}">−</button><strong>{{value}}</strong><button type="button" data-action="stepSize" data-delta="1" aria-label="{{localize 'ARCHUD.ActionHud.Overwatch.Wider'}}">+</button></span>
+        <em>{{label}}</em>
+      </span>
+      {{else}}
+      <button type="button" class="ah-gl {{#if active}}on{{/if}} {{#if locked}}lk{{/if}} {{#if sub}}two{{/if}} {{cls}}" data-action="{{#if (eq kind 'pick')}}pickGlyph{{else}}stepGlyph{{/if}}" data-key="{{key}}" data-value="{{value}}" data-max="{{max}}" {{#if locked}}data-locked="1"{{/if}} {{#if toggle}}data-toggle="1"{{/if}} {{#if actions}}data-actions="{{actions}}"{{/if}} {{#if tooltip}}data-tooltip="{{tooltip}}" data-tooltip-direction="UP"{{/if}}>
+        <span class="ah-spip">{{#if top}}{{#if top.pips}}{{#each top.pips}}<i class="{{#if on}}on{{else}}av{{/if}}"></i>{{/each}}{{#if top.more}}<b>{{top.more}}</b>{{/if}}{{else}}{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=top size=8}}{{/if}}{{/if}}</span>
+        <span class="ah-gi">
+          {{#if (eq shape "cone")}}<svg width="26" height="22" viewBox="0 0 26 22" aria-hidden="true"><path class="ah-shape" d="M2 11 L24 3 A14 14 0 0 1 24 19 Z"/></svg>
+          {{else if (eq shape "circle")}}<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle class="ah-shape" cx="11" cy="11" r="9"/></svg>
+          {{else}}<i class="{{icon}}"></i>{{/if}}
+          {{#if locked}}<i class="fa-solid fa-lock ah-lkb"></i>{{/if}}
+        </span>
+        <em>{{label}}</em>{{#if sub}}<small>{{sub}}</small>{{/if}}
+      </button>
+      {{/if}}
+      {{/each}}
+      {{#each toggles}}<button type="button" class="pt-tog {{#if checked}}on{{/if}}" data-action="toggleOption" data-domain="{{domain}}" data-option="{{option}}" data-item-id="{{itemId}}" {{#if actions}}data-actions="{{actions}}"{{/if}} {{#unless enabled}}disabled{{/unless}}><span class="pt-sw"></span>{{label}}{{#if cost}}{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=cost size=9}}{{/if}}</button>{{/each}}
+      {{#if tail}}<b class="pt-dform t-{{tail.type}}">{{#if tail.icon}}<i class="pt-dficon {{tail.icon}}" data-tooltip="{{tail.word}}" data-tooltip-direction="UP"></i>{{/if}}{{tail.formula}}{{#if tail.word}}<small>{{tail.word}}</small>{{/if}}{{#each tail.extras}}<span class="pt-dfire" style="{{#unless (eq type 'fire')}}color: inherit{{/unless}}"><i class="{{icon}}"></i>{{text}}</span>{{/each}}</b>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</div>

@@ -1,0 +1,44 @@
+{
+  "id": "archud-pf2e",
+  "title": "ArcHUD (PF2e)",
+  "description": "ArcHUD for the Pathfinder Second Edition system: hero and party on the left, cards and a composer in the middle, the target or chat on the right, and a rail with the three-action economy, MAP, Stride movement, tabs, Ready, plan and history. Rolls go through PF2e; the GM picks how much players learn about their targets.",
+  "version": "0.4.0",
+  "authors": [
+    {
+      "name": "Emilithe"
+    }
+  ],
+  "license": "MIT",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14.371"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "pf2e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "8.0.0"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/main.mjs"
+  ],
+  "styles": [
+    "styles/action-hud.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "socket": true,
+  "url": "",
+  "manifest": "",
+  "download": ""
+}

@@ -1,0 +1,29 @@
+<div class="pt-intel">
+  {{#if intel.reveal}}
+  <div class="ah-gxr pt-irow" data-group="reveal">
+    <span class="ah-gxcap">{{localize "ARCHUD.ActionHud.PF2e.PartyKnows"}}<b class="pt-icount">{{intel.revealCount}}</b></span>
+    <div class="ah-gls">
+      {{#each intel.reveal}}<button type="button" class="pt-tog {{#if on}}on{{/if}} {{#if partial}}part{{/if}}" data-action="stepGlyph" data-key="{{key}}" data-max="1" aria-pressed="{{#if on}}true{{else}}false{{/if}}"><span class="pt-sw"></span>{{label}}</button>{{/each}}
+    </div>
+  </div>
+  {{/if}}
+  {{#if intel.health}}
+  <div class="ah-gxr pt-irow" data-group="health">
+    <span class="ah-gxcap">{{localize "ARCHUD.ActionHud.PF2e.HitPointsShort"}}</span>
+    <div class="ah-gls">
+      <span class="pt-ihp {{#if intel.health.exact}}exact{{/if}}"><b>{{intel.health.value}}</b><span class="pt-ibar"><i style="width: {{intel.health.percent}}%"></i></span></span>
+      {{#each intel.conditions}}<span class="pt-icond">{{label}}</span>{{/each}}
+    </div>
+  </div>
+  {{/if}}
+  {{#each intel.rows}}
+  <div class="ah-gxr pt-irow" data-group="{{key}}">
+    <span class="ah-gxcap">{{caption}}</span>
+    <div class="ah-gls">
+      {{#each tags}}{{#if fact}}<button type="button" class="pt-itag {{cls}}" data-action="stepGlyph" data-key="fact:{{fact}}" data-max="1">{{label}}</button>{{else}}<span class="pt-itag {{cls}}">{{label}}</span>{{/if}}{{/each}}
+      {{#if none}}<span class="pt-inone">{{localize "ARCHUD.ActionHud.PF2e.None"}}</span>{{/if}}
+      {{#if unknown}}<span class="pt-itag unk">?</span>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</div>

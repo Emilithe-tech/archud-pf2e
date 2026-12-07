@@ -1,0 +1,64 @@
+{{#*inline "ah-economy"}}
+    {{#if economy}}
+    <div class="ah-estack">
+      <div class="ah-erow" data-tooltip="{{localize 'ARCHUD.ActionHud.Economy.Actions'}}" data-tooltip-direction="UP"><span class="ah-num">{{economy.actions.left}}<small>/{{economy.actions.max}}</small></span><span class="ah-pgs" style="--ds: 12px">{{#each economy.actions.pips}}<i class="ah-pg {{#unless on}}spent{{/unless}}">1</i>{{/each}}</span></div>
+      <div class="ah-erow" data-tooltip="{{localize 'ARCHUD.ActionHud.Economy.Reactions'}}" data-tooltip-direction="UP"><span class="ah-num">{{economy.reactions.left}}<small>/{{economy.reactions.max}}</small></span><span class="ah-pgs" style="--ds: 12px">{{#each economy.reactions.pips}}<i class="ah-pg rx {{#unless on}}spent{{/unless}}">R</i>{{/each}}<b class="ah-map map-{{economy.map.index}}" data-tooltip="{{economy.map.tooltip}}" data-tooltip-direction="UP">{{economy.map.label}}</b></span></div>
+    </div>
+    <div class="ah-emv" data-tooltip="{{localize 'ARCHUD.ActionHud.Economy.Movement' meters=economy.movement.maximum}}" data-tooltip-direction="UP">
+      <span class="ah-ruler" style="grid-template-columns: repeat({{economy.movement.boxes.length}}, minmax(0, 1fr))">{{#each economy.movement.boxes}}<i class="{{#if filled}}on{{/if}}"></i>{{/each}}</span>
+      <span class="ah-num">{{economy.movement.remaining}}<small> {{localize "ARCHUD.ActionHud.Economy.Meters"}}</small></span>
+    </div>
+    {{/if}}
+{{/inline}}
+{{#*inline "ah-minimize"}}<button type="button" class="ah-minbtn" data-action="toggleMinimized" aria-pressed="{{#if minimized}}true{{else}}false{{/if}}" data-tooltip="{{#if minimized}}{{localize 'ARCHUD.ActionHud.Rail.Restore'}}{{else}}{{localize 'ARCHUD.ActionHud.Rail.Minimize'}}{{/if}}" data-tooltip-direction="UP" aria-label="{{#if minimized}}{{localize 'ARCHUD.ActionHud.Rail.Restore'}}{{else}}{{localize 'ARCHUD.ActionHud.Rail.Minimize'}}{{/if}}"><i class="{{#if minimized}}fa-regular fa-square{{else}}fa-solid fa-minus{{/if}}"></i></button>{{/inline}}
+{{#if minimized}}
+{{!-- Minimized: one small bar with the turn's economy, the hero, whose turn it is, End Turn and restore. --}}
+<section class="ah-rail min">
+  <div class="ah-zone l">
+    {{> ah-economy}}
+  </div>
+  <div class="ah-zone m">
+    <span class="ah-minhero"><img src="{{hero.art}}" alt=""><strong>{{hero.name}}</strong></span>
+    <span class="ah-statchip {{turn.state}}" {{#if turn.tooltip}}data-tooltip="{{turn.tooltip}}" data-tooltip-direction="UP"{{/if}}><i class="fa-solid {{#if turn.yours}}fa-play{{else}}fa-hourglass-half{{/if}}"></i>{{localize turn.label}}</span>
+    {{#if turn.canEnd}}<button type="button" class="ah-btn primary" data-action="endTurn"><i class="fa-solid fa-flag-checkered"></i>{{localize "ARCHUD.ActionHud.Turn.End"}}</button>
+    {{else if turn.canUndo}}<button type="button" class="ah-btn" data-action="undoEndTurn"><i class="fa-solid fa-rotate-left"></i>{{localize "ARCHUD.ActionHud.Turn.UndoEnd"}}</button>{{/if}}
+  </div>
+  <div class="ah-zone r">{{> ah-minimize}}</div>
+</section>
+{{else}}
+<section class="ah-rail">
+  <div class="ah-zone l">
+    {{> ah-economy}}
+  </div>
+  <div class="ah-zone m">
+    <div class="ah-rtabs">{{#each tabs}}{{#unless end}}{{> "modules/archud-pf2e/templates/action-hud/partials/rail-tab.hbs" tab=this}}{{/unless}}{{/each}}</div>
+    <div class="ah-rtabs end">{{#each tabs}}{{#if end}}{{> "modules/archud-pf2e/templates/action-hud/partials/rail-tab.hbs" tab=this}}{{/if}}{{/each}}</div>
+    <div class="ah-tools">
+      <button type="button" class="{{#if counts.held}}due{{/if}} {{#if (eq state.composer.kind 'held')}}on{{/if}}" data-action="openList" data-list="held" data-tooltip="{{localize 'ARCHUD.ActionHud.Held.Title'}}" data-tooltip-direction="UP"><i class="fa-solid fa-hand"></i><b {{#unless counts.held}}class="px-zero"{{/unless}}>{{counts.held}}</b></button>
+      <button type="button" class="{{#if (eq state.composer.kind 'plan')}}on{{/if}}" data-action="openList" data-list="plan" data-tooltip="{{localize 'ARCHUD.ActionHud.Plan.Title'}}" data-tooltip-direction="UP"><i class="fa-solid fa-list-check"></i><b {{#unless counts.plan}}class="px-zero"{{/unless}}>{{counts.plan}}</b></button>
+      <button type="button" class="{{#if (eq state.composer.kind 'history')}}on{{/if}}" data-action="openList" data-list="history" data-tooltip="{{localize 'ARCHUD.ActionHud.History.Title'}}" data-tooltip-direction="UP"><i class="fa-solid fa-clock-rotate-left"></i><b {{#unless counts.history}}class="px-zero"{{/unless}}>{{counts.history}}</b></button>
+    </div>
+  </div>
+  <div class="ah-zone r">
+    {{#if initiative}}
+    <button type="button" class="ah-btn tb {{#if (eq rtab 'target')}}on{{/if}} {{#if initiative.needsRoll}}due{{/if}}" data-action="setRtab" data-rtab="target" data-tooltip="{{localize 'ARCHUD.ActionHud.Initiative.TabTip'}}" data-tooltip-direction="UP"><i class="fa-solid fa-dice-d20"></i>{{localize "ARCHUD.ActionHud.Initiative.Tab"}}</button>
+    {{else}}
+    <button type="button" class="ah-btn tb {{#if (eq rtab 'target')}}on{{/if}}" data-action="setRtab" data-rtab="target" data-tooltip="{{localize 'ARCHUD.ActionHud.Rail.TargetTip'}}" data-tooltip-direction="UP"><i class="fa-solid fa-crosshairs"></i>{{localize "ARCHUD.ActionHud.Rail.Target"}}</button>
+    {{/if}}
+    <button type="button" class="ah-btn tb {{#if (eq rtab 'chat')}}on{{/if}}" data-action="setRtab" data-rtab="chat"><i class="fa-solid fa-comments"></i>{{localize "ARCHUD.ActionHud.Rail.Chat"}}{{#if unread}}<b class="ah-unread">{{unread}}</b>{{/if}}</button>
+    {{#if (eq rtab 'chat')}}
+    <div class="ah-modes">{{#each messageModes}}<button type="button" class="{{#if active}}on{{/if}}" data-action="setMessageMode" data-mode="{{key}}" aria-label="{{label}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}" data-tooltip="{{label}}" data-tooltip-direction="UP"><i class="{{icon}}"></i></button>{{/each}}</div>
+    <span class="ah-sp"></span>
+    <div class="ah-modes">
+      {{#if chatTools.canExport}}<button type="button" data-action="exportChat" aria-label="{{localize 'ARCHUD.ActionHud.Chat.Export'}}" data-tooltip="{{localize 'ARCHUD.ActionHud.Chat.Export'}}" data-tooltip-direction="UP"><i class="fa-solid fa-floppy-disk"></i></button>{{/if}}
+      {{#if chatTools.canClear}}<button type="button" data-action="clearChat" aria-label="{{localize 'ARCHUD.ActionHud.Chat.Clear'}}" data-tooltip="{{localize 'ARCHUD.ActionHud.Chat.Clear'}}" data-tooltip-direction="UP"><i class="fa-solid fa-trash"></i></button>{{/if}}
+    </div>
+    {{else}}
+    <span class="ah-sp"></span>
+    <button type="button" class="ah-btn tb" data-action="recall" {{#unless shortcuts.recall}}disabled{{/unless}} data-tooltip="{{localize 'ARCHUD.ActionHud.Rail.RecallTip'}}" data-tooltip-direction="UP"><i class="fa-solid fa-brain"></i>{{localize "ARCHUD.ActionHud.Rail.Recall"}}</button>
+    <button type="button" class="ah-btn tb" data-action="scan" {{#unless shortcuts.scan}}disabled{{/unless}} data-tooltip="{{localize 'ARCHUD.ActionHud.Rail.ScanTip'}}" data-tooltip-direction="UP"><i class="fa-solid fa-satellite-dish"></i>{{localize "ARCHUD.ActionHud.Rail.Scan"}}</button>
+    {{/if}}
+    {{> ah-minimize}}
+  </div>
+</section>
+{{/if}}

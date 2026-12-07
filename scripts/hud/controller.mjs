@@ -1,0 +1,2465 @@
+/**
+ * The Action HUD (ported from Veilrunner's features/action-hud): the creature on the left, what it can do in the
+ * middle, its target on the right, and a rail with the turn's economy, the action tabs and shortcuts. Shown during
+ * combat for the creature the user is acting as. The rules underneath are PF2e's.
+ */
+import { MODULE_ID, setting } from "./constants.mjs";
+import { asHud } from "./sheet-sync.mjs";
+import { FAVORITE_FILTERS, HUD_TABS, HUD_TIMING_FILTERS, OPEN_SEARCH_TABS } from "./catalog.mjs";
+import { CHAT_MIN_HEIGHT, clearChatLog, exportChatLog, getChatLayout, nextChatSnap, openFullCard, setChatLayout, setMessageMode } from "./chat.mjs";
+import { buildComposer, conditionText, creatureRowRules, strikeFormulas, strikeOutcomeCard } from "./composers.mjs";
+import { combatantForActor, economyCycleKey, ensureCombatEconomy, getCombatEconomy, resetCombatEconomy } from "./economy.mjs";
+import { composerEvent, executeHudAction, findHudAction, findStrike, spendHudActions, strikeUsage } from "./execution.mjs";
+import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
+import { getTargetIntelPresentation, isAlly } from "./target-intel.mjs";
+import { dropHeldAction, fireHeldAction, holdHudAction } from "./held.mjs";
+import { applyRecovery, dyingState, heroicRecovery, recoveryOutcome, recoveryRecord } from "./dying.mjs";
+import { heroPoints } from "./pf2e.mjs";
+import { gentleTextWheel } from "./wheel.mjs";
+import { isOn, setOn } from "./power.mjs";
+import { rollInitiativeWith } from "./initiative.mjs";
+import { HUD_PARTS, hudRefreshPartsForActor, mapHudParts } from "./invalidation.mjs";
+import { captureTabs, playTabs, sinkComposer } from "./motion.mjs";
+import { getHudPreferences, prepareHudAction, rememberedSelections, removePreparedHudAction, saveHudSequence, setHudPreferences, togglePartyPin, togglePinnedAction } from "./preferences.mjs";
+import { HOTKEY_CARDS, buildHudContext, cardColumnsFor } from "./projection.mjs";
+import { trimPortraits } from "./portraits.mjs";
+import { applyCurrentTheme } from "./themes.mjs";
+import { afterDice, rollFlyText, showFlyText } from "./fly-text.mjs";
+import { createHudRefreshScheduler } from "./refresh-scheduler.mjs";
+import { watchSidebar } from "./sidebar.mjs";
+import { collectSpellData } from "./spells.mjs";
+import { allCardsContext, allLayout, allStrikeFormulas, playerAllContext } from "./all.mjs";
+import { clearRecharge, creatureContext, critRecharges, isCreature, rechargeItemFor, rechargeOf, rollRecharge, setRecharge } from "./creature.mjs";
+import { concealFacts, resetIntel, revealFacts, toggleFact } from "./target-intel.mjs";
+import { createHistoryMacro, moveStep, saveMacroSteps, stepOf } from "./macro.mjs";
+import { getHudUndoHistory, recordHudMovement, undoHudActionsThrough, undoLastHudAction } from "./undo.mjs";
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+// The All panel's height: the composer's own (326px) up to 606px, in the setting's 10px steps.
+const PANEL_MIN = 326, PANEL_MAX = 606, PANEL_STEP = 10;
+const TEMPLATE = part => `modules/${MODULE_ID}/templates/action-hud/${part}.hbs`;
+export const PARTIALS = ["gauges", "cost", "card", "composer", "glyphs", "art", "chat", "rail-tab", "intel", "creature", "outcome", "cr-rowtext", "macro-step"].map(name => TEMPLATE(`partials/${name}`));
+export const PART_TEMPLATES = ["hero", "main", "target", "rail"].map(TEMPLATE);
+
+let selectedTokenId = "";
+
+function targetKey(token) {
+  return String(token?.document?.uuid ?? token?.uuid ?? token?.id ?? "");
+}
+
+function localTargetTokens(user, token = null, targeted = null) {
+  const targets = [...(user?.targets ?? [])];
+  if (!token || typeof targeted !== "boolean") return targets;
+  const key = targetKey(token);
+  const withoutToken = targets.filter(entry => entry !== token && (!key || targetKey(entry) !== key));
+  return targeted ? [...withoutToken, token] : withoutToken;
+}
+
+/** The actor the HUD follows: the token last taken control of, else the current one while in combat, else your active combatant. */
+export function controlledCombatActor(current = null) {
+  const combat = globalThis.game?.combat;
+  if (!combat) return null;
+  const usable = token => Boolean(token?.actor && ["character", "npc", "familiar"].includes(token.actor.type) && (game.user.isGM || token.actor.isOwner));
+  const controlled = globalThis.canvas?.tokens?.controlled ?? [];
+  const chosen = controlled.find(token => token.id === selectedTokenId && usable(token)) ?? [...controlled].reverse().find(usable);
+  if (chosen && combatantForActor(chosen.actor, combat)) return chosen.actor;
+  if (current && combatantForActor(current, combat)) return current;
+  const active = combat.combatant?.actor;
+  if (active && (game.user.isGM || active.isOwner)) return active;
+  if (game.user.isGM) return active ?? null;
+  return Array.from(combat.combatants ?? []).map(entry => entry.actor).find(actor => actor?.isOwner) ?? null;
+}
+
+/** Whether a GM's click on this token opens its Intel: a creature that isn't the party's, and not on its own turn. */
+function intelOnClick(token) {
+  if (!game.user?.isGM || !token?.actor || !setting("gmIntelOnClick", false)) return false;
+  if (isAlly(token.actor, game.user)) return false;
+  const current = game.combat?.combatant;
+  return !(current && (current.tokenId === token.id || current.token?.id === token.id));
+}
+
+/* ---------- abilities that last until the end of your turn ---------- */
+
+const TURN_TOGGLES = "turnToggles";
+
+async function rememberTurnToggle(actor, toggle, on) {
+  const combatant = combatantForActor(actor);
+  if (!combatant) return;
+  const list = (combatant.getFlag?.(MODULE_ID, TURN_TOGGLES) ?? []).filter(entry => !(entry.domain === toggle.domain && entry.option === toggle.option));
+  if (on) list.push(toggle);
+  try { await combatant.setFlag(MODULE_ID, TURN_TOGGLES, list); } catch (error) { console.warn(`${MODULE_ID} | Couldn't remember ${toggle.option}`, error); }
+}
+
+/** When the turn passes, switch off what the creature whose turn it was switched on "until the end of your turn". */
+async function endTurnToggles(combat) {
+  for (const combatant of combat?.combatants ?? []) {
+    const list = combatant.getFlag?.(MODULE_ID, TURN_TOGGLES) ?? [];
+    if (!list.length || combatant.id === combat.combatant?.id) continue;
+    const actor = combatant.actor;
+    const responsible = game.users.activeGM ? game.users.activeGM.id === game.user.id : actor?.isOwner;
+    if (!responsible || !actor?.toggleRollOption) continue;
+    for (const toggle of list) {
+      try { await actor.toggleRollOption(toggle.domain, toggle.option, toggle.itemId, false); } catch (error) { console.warn(`${MODULE_ID} | Couldn't switch off ${toggle.option}`, error); }
+    }
+    await combatant.unsetFlag?.(MODULE_ID, TURN_TOGGLES);
+  }
+}
+
+const sameActor = (a, b) => Boolean(a && b && (a.uuid ?? a.id) === (b.uuid ?? b.id));
+
+const HUD_BASE_HEIGHT = 1080;
+const HUD_MIN_WIDTH = 1560;
+function hudScale(rightInset) {
+  const chosen = String(setting("actionHudScale", "auto") ?? "auto");
+  const fixed = Number(chosen);
+  if (chosen !== "auto" && Number.isFinite(fixed) && fixed > 0) return fixed;
+  const fit = Math.min(window.innerHeight / HUD_BASE_HEIGHT, (window.innerWidth - rightInset) / HUD_MIN_WIDTH);
+  // Below 1920×1080 the HUD shrinks to fit rather than running off the screen (a 1366×768 laptop gets ~0.7).
+  return Number.isFinite(fit) ? Math.round(Math.max(0.5, Math.min(2, fit)) * 100) / 100 : 1;
+}
+
+const usableRightRect = element => {
+  const rect = element?.getBoundingClientRect?.();
+  return rect && rect.width > 0 && rect.right > 0 && rect.left > window.innerWidth * 0.5 && rect.left < window.innerWidth ? rect : null;
+};
+
+/**
+ * Where the sidebar's panel visibly starts: the left edge of the first painted element (a background, a border or a
+ * background image) within its content, a few levels down. Its content box can start left of the panel it draws (a
+ * transparent margin or padding), and its tab strip beside it is transparent below the buttons.
+ */
+function paintedLeft(root) {
+  let level = root ? [root] : [];
+  let best = null;
+  for (let depth = 0; depth < 4 && level.length; depth++) {
+    const next = [];
+    for (const element of level) {
+      const rect = usableRightRect(element);
+      if (!rect) continue;
+      const style = window.getComputedStyle(element);
+      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+      const fill = style.backgroundColor && !/^(transparent|rgba\([^)]*,\s*0\))$/.test(style.backgroundColor.replace(/\s+/g, " "));
+      const painted = fill || (style.backgroundImage && style.backgroundImage !== "none") || parseFloat(style.borderLeftWidth) > 0;
+      if (painted) best = best === null ? rect.left : Math.min(best, rect.left);
+      else next.push(...element.children);
+    }
+    level = next;
+  }
+  return best;
+}
+
+const blankComposer = () => ({ kind: "", actionId: "", sub: "", selections: {}, view: "quick", holding: false, subject: "", layer: "", memberId: "", macroId: "", historySelection: [] });
+const reducedMotion = () => Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+
+/**
+ * Where a condition's hover card goes, in the HUD's own pixels relative to its column: beside the portrait, level with the
+ * icon, slid up so its bottom stays 8px inside the screen (and never above the screen's top). Screen values are in screen px.
+ */
+export function conditionCardPlace({ side = "right", scale = 1, sectionTop = 0, sectionLeft = 0, iconTop = 0, artLeft = 0, artRight = 0, cardWidth = 300, cardHeight = 0, viewHeight = Infinity, margin = 8 }) {
+  const ratio = scale || 1;
+  let top = (iconTop - sectionTop) / ratio;
+  const overflow = sectionTop + (top + cardHeight) * ratio - (viewHeight - margin);
+  if (overflow > 0) top -= overflow / ratio;
+  top = Math.max(top, (margin - sectionTop) / ratio);
+  const left = side === "left" ? (artLeft - sectionLeft) / ratio - cardWidth - 8 : (artRight - sectionLeft) / ratio + 8;
+  return { top: Math.round(top), left: Math.round(left) };
+}
+
+export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: "archud",
+    tag: "section",
+    // The design board's layers (rounds 1–12), all on: styles/action-hud.css scopes each round's rules to its class.
+    classes: ["archud", "arc-hud", "arc-pf2e", "themed", "theme-dark", "px-vh", "px-nt", "px2", "px3", "px4", "px5", "px6", "px7", "px8", "px9", "px10", "px11", "px12"],
+    window: { frame: false, positioned: false },
+    actions: {
+      toggleParty: ArcHud.#onToggleParty,
+      openMember: ArcHud.#onOpenMember,
+      pinMember: ArcHud.#onPinMember,
+      openLayer: ArcHud.#onOpenLayer,
+      setTab: ArcHud.#onSetTab,
+      setTiming: ArcHud.#onSetTiming,
+      setFavFilter: ArcHud.#onSetFavFilter,
+      setSpellRank: ArcHud.#onSetSpellRank,
+      setProfFilter: ArcHud.#onSetProfFilter,
+      openSearch: ArcHud.#onOpenSearch,
+      closeSearch: ArcHud.#onCloseSearch,
+      page: ArcHud.#onPage,
+      useCard: ArcHud.#onUseCard,
+      applyDamage: ArcHud.#onApplyDamage,
+      back: ArcHud.#onBack,
+      setView: ArcHud.#onSetView,
+      toggleRules: ArcHud.#onToggleRules,
+      toggleShieldBlock: ArcHud.#onToggleShieldBlock,
+      heroReroll: ArcHud.#onHeroReroll,
+      toggleChip: ArcHud.#onToggleChip,
+      weaponAct: ArcHud.#onWeaponAct,
+      pickGlyph: ArcHud.#onPickGlyph,
+      stepGlyph: ArcHud.#onStepGlyph,
+      setLevel: ArcHud.#onSetLevel,
+      useComposer: ArcHud.#onUseComposer,
+      openItem: ArcHud.#onOpenItem,
+      sendToChat: ArcHud.#onSendToChat,
+      unloadAmmo: ArcHud.#onUnloadAmmo,
+      stepBonus: ArcHud.#onStepBonus,
+      addToPlan: ArcHud.#onAddToPlan,
+      hold: ArcHud.#onHold,
+      cancelHold: ArcHud.#onCancelHold,
+      confirmHold: ArcHud.#onConfirmHold,
+      fireHeld: ArcHud.#onFireHeld,
+      dropHeld: ArcHud.#onDropHeld,
+      openList: ArcHud.#onOpenList,
+      openConditions: ArcHud.#onOpenConditions,
+      condStep: ArcHud.#onCondStep,
+      condRemove: ArcHud.#onCondRemove,
+      condAdd: ArcHud.#onCondAdd,
+      condChat: ArcHud.#onCondChat,
+      selectHistory: ArcHud.#onSelectHistory,
+      undoTo: ArcHud.#onUndoTo,
+      undoLast: ArcHud.#onUndoLast,
+      saveMacro: ArcHud.#onSaveMacro,
+      macroEdit: ArcHud.#onMacroEdit,
+      macroCancel: ArcHud.#onMacroCancel,
+      macroSave: ArcHud.#onMacroSave,
+      macroPick: ArcHud.#onMacroPick,
+      macroRemove: ArcHud.#onMacroRemove,
+      macroNew: ArcHud.#onMacroNew,
+      macroKind: ArcHud.#onMacroKind,
+      macroAdd: ArcHud.#onMacroAdd,
+      macroMove: ArcHud.#onMacroMove,
+      runMacro: ArcHud.#onRunMacro,
+      editMacro: ArcHud.#onEditMacro,
+      saveSequence: ArcHud.#onSaveMacro,
+      removePlanned: ArcHud.#onRemovePlanned,
+      clearPlan: ArcHud.#onClearPlan,
+      runPlan: ArcHud.#onRunPlan,
+      endTurn: ArcHud.#onEndTurn,
+      undoEndTurn: ArcHud.#onUndoEndTurn,
+      openTarget: ArcHud.#onOpenTarget,
+      setRtab: ArcHud.#onSetRtab,
+      toggleChatCard: ArcHud.#onToggleChatCard,
+      chatFullCard: ArcHud.#onChatFullCard,
+      sendChat: ArcHud.#onSendChat,
+      setMessageMode: ArcHud.#onSetMessageMode,
+      exportChat: ArcHud.#onExportChat,
+      clearChat: ArcHud.#onClearChat,
+      recall: ArcHud.#onRecall,
+      scan: ArcHud.#onScan,
+      resetIntel: ArcHud.#onResetIntel,
+      targetMember: ArcHud.#onTargetMember,
+      openSheet: ArcHud.#onOpenSheet,
+      rollSave: ArcHud.#onRollSave,
+      toggleMinimized: ArcHud.#onToggleMinimized,
+      rollInitiative: ArcHud.#onRollInitiative,
+      rollNpcInitiative: ArcHud.#onRollNpcInitiative,
+      initiativeKinds: ArcHud.#onInitiativeKinds,
+      pickInitiativeKind: ArcHud.#onPickInitiativeKind,
+      rollDamage: ArcHud.#onRollDamage,
+      toggleOption: ArcHud.#onToggleOption,
+      placeArea: ArcHud.#onPlaceArea,
+      removeArea: ArcHud.#onRemoveArea,
+      rollSpellDamage: ArcHud.#onRollSpellDamage,
+      saveCycle: ArcHud.#onSaveCycle,
+      focusTarget: ArcHud.#onFocusTarget,
+      unfocusTarget: ArcHud.#onUnfocusTarget,
+      clearTargets: ArcHud.#onClearTargets,
+      rollPerception: ArcHud.#onRollPerception,
+      rollRecovery: ArcHud.#onRollRecovery,
+      heroicRecovery: ArcHud.#onHeroicRecovery,
+      rollClassDC: ArcHud.#onRollClassDC,
+      rollSpellCheck: ArcHud.#onRollSpellCheck,
+      crCat: ArcHud.#onCrCat,
+      crPick: ArcHud.#onCrPick,
+      crGo: ArcHud.#onCrGo,
+      crMenu: ArcHud.#onCrMenu,
+      endMenu: ArcHud.#onEndMenu,
+      crMenuPick: ArcHud.#onCrMenuPick,
+      crReady: ArcHud.#onCrReady,
+      crFact: ArcHud.#onCrFact,
+      crFactsAll: ArcHud.#onCrFactsAll,
+      crFactsGroup: ArcHud.#onCrFactsGroup,
+      crSheet: ArcHud.#onCrSheet,
+      crItem: ArcHud.#onCrItem,
+      openParty: ArcHud.#onOpenParty
+    }
+  };
+
+  static PARTS = {
+    hero: { template: TEMPLATE("hero"), templates: PARTIALS },
+    // A long macro keeps its place across re-renders (Dec 7: "test that it can have multiple actions and scrolling works properly").
+    main: { template: TEMPLATE("main"), templates: PARTIALS, scrollable: ['[data-mc-scroll="view"]', '[data-mc-scroll="table"]', '[data-mc-scroll="list"]', '[data-mc-scroll="pick"]'] },
+    target: { template: TEMPLATE("target"), templates: PARTIALS },
+    rail: { template: TEMPLATE("rail"), templates: PARTIALS }
+  };
+
+  actor = null;
+
+  state = { mid: "cards", tab: "favorites", timing: "all", searchOpen: false, query: "", page: 0, partyOpen: false, chip: "", composer: blankComposer(), targetTokens: null, focusTokenId: null, requestedSave: null,
+    rtab: "target", unread: 0, chatOpenId: "", chatDraft: "", scale: 1, initiativeKind: "", initiativeKindsOpen: false, spellRank: "all",
+    cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null };
+
+  #rollPrompted = "";
+  #recovering = false;
+  #dieRolling = false;
+  #revealFor = "";
+  #context = null;
+  #motion = new Set();
+
+  #play(...kinds) {
+    for (const kind of kinds) this.#motion.add(kind);
+  }
+
+  async #leave(selector, duration = 120) {
+    const element = this.element?.querySelector(selector);
+    if (!element || reducedMotion()) return;
+    element.classList.add("leaving");
+    await new Promise(resolve => window.setTimeout(resolve, duration));
+  }
+
+  /** The last context, for code (and tests) that needs what the player is looking at. */
+  get context() {
+    return this.#context;
+  }
+
+  async _prepareContext(options) {
+    const context = await super._prepareContext(options);
+    if (!this.actor) return context;
+    const spellData = await collectSpellData(this.actor);
+    const view = this.#focusedState();
+    let hud = buildHudContext(this.actor, view, { spellData });
+    const due = hud.initiative?.needsRoll ? `${game.combat?.id}:${hud.initiative.combatantId}` : "";
+    if (due && this.state.rtab === "chat" && this.#rollPrompted !== due) {
+      this.state.rtab = "target";
+      hud = buildHudContext(this.actor, { ...view, rtab: "target" }, { spellData });
+    }
+    if (due) this.#rollPrompted = due;
+    if (this.#revealFor && hud.initiative?.rolled && hud.initiative.combatantId === this.#revealFor) {
+      hud.initiative.reveal = true;
+      this.#revealFor = "";
+    }
+    let composer = null;
+    if (this.state.mid === "composer") {
+      const action = hud.actions.find(entry => entry.id === this.state.composer.actionId) ?? null;
+      const owner = action?.ownerActor ?? this.actor;
+      const formulas = action?.kind === "strike" ? await strikeFormulas(this.actor, action, this.state.composer.selections) : null;
+      const spell = action?.kind === "spell" ? this.#spellOf(action) : null;
+      const rank = spell ? this.#castRank(action) : null;
+      const area = this.state.composer.area ?? {};
+      const spellDamage = spell ? await spellDamageText(spell, rank, this.#overlay()) : "";
+      const areaTokens = spell?.system?.area?.value && area.regionId ? regionTokens(area.regionId) : hud.tokens;
+      const areaSaves = spell && area.cast ? savesFromChat(spell, areaTokens, area.castAt ?? 0) : {};
+      composer = buildComposer(this.actor, this.state, { ...hud, targetRows: hud.targetView.rows, ownerEconomy: getCombatEconomy(owner), formulas, spellDamage, areaSaves, focusTokenId: this.state.focusTokenId });
+      if (!composer) this.state.mid = "cards";
+    }
+    if (this.state.mid === "cards" && !hud.cards) hud = buildHudContext(this.actor, view, { spellData });
+    // The GM's creature panel (board rounds 20–33): a creature's All tab, instead of the card grid.
+    const onAll = !composer && this.state.mid === "cards" && this.state.tab === "all";
+    let creature = onAll && isCreature(this.actor) ? creatureContext(this.actor, { ...this.state, query: this.state.crQuery }, hud) : null;
+    // A character's All tab (board Round 40): the same panel for a character, in the layout this player picked; the
+    // cards layout keeps the card grid instead.
+    let allCards = null;
+    if (onAll && !isCreature(this.actor)) {
+      const layout = allLayout();
+      if (layout === "cards") allCards = allCardsContext(this.actor, { ...this.state, query: this.state.crQuery }, hud);
+      else creature = playerAllContext(this.actor, { ...this.state, query: this.state.crQuery }, hud, { layout, formulas: await allStrikeFormulas(this.actor, hud.actions) });
+    }
+    if (creature && this.state.pick && !creature.rowsById[this.state.pick]) this.state.pick = "";
+    // …whose pick opens on what it does and, after it is used, on the result (a Strike's hit and damage, a check's degree)
+    for (const view of creature?.decorate ?? []) {
+      const row = creature.rowsById[this.state.pick];
+      if (!row) break;
+      view.rules = creatureRowRules(this.actor, row);
+      view.noRules = !view.rules.length;
+      if (this.state.crOut?.rowId === row.id) view.out = strikeOutcomeCard(this.actor, this.state.crOut);
+    }
+    // The picked row opens on what it does, to read before it is used.
+    for (const row of creature?.sections?.flatMap(section => section.rows) ?? []) {
+      if (!row.on) continue;
+      row.rules = creatureRowRules(this.actor, row);
+      row.noRules = !row.rules.length;
+      // …and, after its Strike, on the result: the hit and the damage it rolled, with the GM's apply buttons
+      if (this.state.crOut?.rowId === row.id) row.out = strikeOutcomeCard(this.actor, this.state.crOut);
+    }
+    hud.targetList = this.#targetList(hud, composer);
+    // The target column shows one creature of several (picked, or the first card): no "+N targets" note under it.
+    if (this.state.focusTokenId || composer?.out?.cards?.length) hud.targetView = { ...hud.targetView, multiple: false };
+    hud.targetBack = !hud.targetList && this.state.focusTokenId && (hud.tokens?.length ?? 0) > 1 && !composer?.out?.cards?.length && this.state.rtab !== "chat"
+      ? game.i18n.format("ARCHUD.ActionHud.PF2e.TargetsCount", { count: hud.tokens.length }) : "";
+    this.#context = { ...hud, composer, creature, allCards };
+    return {
+      ...context, ...hud, composer, creature, allCards, state: this.state, chip: this.state.chip,
+      cardsView: !composer && !creature, panelGrip: Boolean(creature || allCards), searchOpen: this.state.searchOpen || OPEN_SEARCH_TABS.includes(this.state.tab), searchFixed: OPEN_SEARCH_TABS.includes(this.state.tab), query: this.state.query,
+      requestedSave: this.state.requestedSave,
+      motion: Object.fromEntries([...this.#motion].map(kind => [kind, true])),
+      isGM: Boolean(game.user?.isGM),
+      minimized: this.collapsed
+    };
+  }
+
+  /**
+   * Whether the player shrank the HUD to its one-line bar. Not `minimized`: that is ApplicationV2's own window state,
+   * and a forced render that sees it true "restores" the app (taking the HUD's class off and leaving it full size).
+   */
+  get collapsed() {
+    return Boolean(setting("actionHudMinimized", false));
+  }
+
+  /* ---------- initiative ---------- */
+
+  static async #onRollInitiative() {
+    const combat = game.combat;
+    const combatant = combatantForActor(this.actor, combat);
+    if (!combat || !combatant || Number.isFinite(combatant.initiative) || this.#dieRolling) return;
+    const kind = this.state.initiativeKind || this.#context?.initiative?.rollKind?.id || "";
+    this.state.initiativeKindsOpen = false;
+    this.#dieRolling = true;
+    try {
+      this.#playDiceSound();
+      await this.#tumbleDie();
+      this.#revealFor = combatant.id;
+      await rollInitiativeWith(this.actor, kind, combat);
+    } finally {
+      this.#dieRolling = false;
+    }
+  }
+
+  #playDiceSound() {
+    const src = CONFIG.sounds?.dice;
+    if (!src) return;
+    let mode = "public";
+    try { mode = game.settings.get("core", "messageMode") ?? "public"; } catch { mode = "public"; }
+    const played = foundry.audio?.AudioHelper?.play?.({ src, volume: 0.8, autoplay: true, loop: false }, mode === "public");
+    played?.catch?.(() => {});
+  }
+
+  async #tumbleDie() {
+    const card = this.element?.querySelector(".ah-init-art");
+    const die = card?.querySelector(".ah-init-die i");
+    if (!card || !die || reducedMotion()) return;
+    card.classList.add("rolling");
+    const shadow = card.querySelector(".ah-init-shadow");
+    const fall = "cubic-bezier(0.5, 0, 0.9, 0.5)";
+    const rise = "cubic-bezier(0.1, 0.5, 0.5, 1)";
+    const tumble = die.animate([
+      { transform: "translate(0, 0) rotate(0deg) scale(1)", easing: rise },
+      { transform: "translate(-30px, -64px) rotate(-160deg) scale(1.06)", offset: 0.15, easing: fall },
+      { transform: "translate(-14px, 70px) rotate(-340deg) scale(1.14, 0.82)", offset: 0.34, easing: rise },
+      { transform: "translate(14px, 6px) rotate(-470deg) scale(1)", offset: 0.47, easing: fall },
+      { transform: "translate(28px, 70px) rotate(-590deg) scale(1.1, 0.88)", offset: 0.6, easing: rise },
+      { transform: "translate(18px, 46px) rotate(-650deg) scale(1)", offset: 0.69, easing: fall },
+      { transform: "translate(6px, 70px) rotate(-700deg) scale(1.05, 0.95)", offset: 0.78, easing: "ease-out" },
+      { transform: "translate(0, 70px) rotate(-720deg) scale(1)", opacity: 1, offset: 0.88, easing: "ease-in" },
+      { transform: "translate(0, 70px) rotate(-720deg) scale(0.2)", opacity: 0 }
+    ], { duration: 1150, fill: "forwards" });
+    shadow?.animate([
+      { transform: "translateX(0) scale(0.55)", opacity: 0.35 },
+      { transform: "translateX(-30px) scale(0.3)", opacity: 0.15, offset: 0.15 },
+      { transform: "translateX(-14px) scale(1.1)", opacity: 0.8, offset: 0.34 },
+      { transform: "translateX(14px) scale(0.55)", opacity: 0.35, offset: 0.47 },
+      { transform: "translateX(28px) scale(1.05)", opacity: 0.75, offset: 0.6 },
+      { transform: "translateX(18px) scale(0.85)", opacity: 0.55, offset: 0.69 },
+      { transform: "translateX(6px) scale(1)", opacity: 0.75, offset: 0.78 },
+      { transform: "translateX(0) scale(1)", opacity: 0.7, offset: 0.88 },
+      { transform: "translateX(0) scale(0.2)", opacity: 0 }
+    ], { duration: 1150, fill: "forwards" });
+    await tumble.finished.catch(() => {});
+  }
+
+  static #onInitiativeKinds() {
+    this.state.initiativeKindsOpen = !this.state.initiativeKindsOpen;
+    this.render({ parts: ["target"] });
+  }
+
+  static #onPickInitiativeKind(_event, target) {
+    this.state.initiativeKind = String(target.dataset.kind ?? "");
+    this.state.initiativeKindsOpen = false;
+    this.render({ parts: ["target"] });
+  }
+
+  static async #onRollNpcInitiative() {
+    if (!game.user.isGM) return;
+    await game.combat?.rollNPC({ skipDialog: true });
+  }
+
+  static async #onToggleMinimized() {
+    const collapsing = !this.collapsed;
+    const still = reducedMotion();
+    if (collapsing && !still && this.element) {
+      this.element.classList.add("ah-sinking");
+      await new Promise(resolve => window.setTimeout(resolve, 150));
+    }
+    await game.settings.set(MODULE_ID, "actionHudMinimized", collapsing);
+    this.element?.classList.toggle("ah-collapsed", collapsing);
+    await this.render({ force: true });
+    this.element?.classList.remove("ah-sinking");
+    if (!collapsing && !still && this.element) {
+      this.element.classList.add("ah-rising");
+      window.setTimeout(() => this.element?.classList.remove("ah-rising"), 240);
+    }
+  }
+
+  /* ---------- rendering ---------- */
+
+  #chatFocus = null;
+  #chatScroll = null;
+  #chatToBottom = true;
+  #railBefore = null;
+  #card = null;
+  #cardTimer = null;
+  #cardKeep = null;
+
+  async _preRender(context, options) {
+    await super._preRender(context, options);
+    const input = this.element?.querySelector("[data-hud-chat]");
+    this.#chatFocus = input && document.activeElement === input ? { start: input.selectionStart, end: input.selectionEnd } : null;
+    const log = this.element?.querySelector("[data-hud-chat-log]");
+    this.#chatScroll = log ? { top: log.scrollTop, atBottom: log.scrollHeight - log.scrollTop - log.clientHeight < 12 } : null;
+    this.#railBefore = this.element ? captureTabs(this.element, this.state.scale || 1) : null;
+  }
+
+  _onRender(context, options) {
+    super._onRender(context, options);
+    document.body?.classList.add("arc-hud-active");
+    this.#motion.clear();
+    this.#restoreChat();
+    const before = this.#railBefore;
+    this.#railBefore = null;
+    if (before && this.element) playTabs(this.element, before, this.state.scale || 1);
+    const tooltip = game.tooltip;
+    if (tooltip?.element && !tooltip.element.isConnected) tooltip.deactivate?.();
+    this.syncBounds();
+    applyCurrentTheme(this.element, this.actor);
+    trimPortraits(this.element);
+    this.element.classList.toggle("composer-open", Boolean(context.composer));
+    this.element.classList.toggle("ah-collapsed", Boolean(context.minimized));
+  }
+
+  #restoreChat() {
+    const log = this.element?.querySelector("[data-hud-chat-log]");
+    if (log) {
+      const keep = this.#chatScroll && !this.#chatScroll.atBottom && !this.#chatToBottom;
+      log.scrollTop = keep ? this.#chatScroll.top : log.scrollHeight;
+      this.#chatToBottom = false;
+    }
+    const input = this.element?.querySelector("[data-hud-chat]");
+    if (input && this.#chatFocus && document.activeElement !== input) {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(this.#chatFocus.start ?? input.value.length, this.#chatFocus.end ?? input.value.length);
+    }
+  }
+
+  /** How tall the All panel may get right now: the setting's ceiling, or less when the window is short. */
+  #panelRoom() {
+    const scale = this.state.scale || 1;
+    return Math.max(PANEL_MIN, Math.min(PANEL_MAX, Math.floor(window.innerHeight / scale - 150)));
+  }
+
+  /** Keep the All panel's height (this player's client setting, on the slider's steps); the stylesheet follows --ah-panel-h. */
+  async #setPanelHeight(height) {
+    const stepped = PANEL_MIN + Math.round((Math.max(PANEL_MIN, Math.min(PANEL_MAX, height)) - PANEL_MIN) / PANEL_STEP) * PANEL_STEP;
+    this.element?.style.setProperty("--ah-panel-h", `${stepped}px`);
+    if (stepped !== Number(setting("panelHeight", PANEL_MIN))) await game.settings.set(MODULE_ID, "panelHeight", stepped);
+  }
+
+  /** Drag the grip on the All panel's top edge: up makes it taller, down shorter; it stays where it is let go. */
+  #dragPanel(event, grip) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    grip.setPointerCapture?.(event.pointerId);
+    const scale = this.state.scale || 1;
+    const room = this.#panelRoom();
+    const start = Math.min(room, Math.max(PANEL_MIN, Number(setting("panelHeight", PANEL_MIN)) || PANEL_MIN));
+    const startY = event.clientY;
+    let height = start, moved = false;
+    grip.classList.add("hot");
+    const move = moveEvent => {
+      const delta = (startY - moveEvent.clientY) / scale;
+      if (!moved && Math.abs(delta) <= 3) return;
+      moved = true;
+      height = Math.round(Math.min(room, Math.max(PANEL_MIN, start + delta)));
+      this.element?.style.setProperty("--ah-panel-h", `${height}px`);
+    };
+    const up = () => {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      grip.classList.remove("hot");
+      if (moved) void this.#setPanelHeight(height);
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  }
+
+  #dragChat(event, grip, column) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    grip.setPointerCapture?.(event.pointerId);
+    const scale = this.state.scale || 1;
+    const layout = getChatLayout(scale);
+    const startY = event.clientY;
+    let height = layout.height, moved = false;
+    const move = moveEvent => {
+      const delta = (startY - moveEvent.clientY) / scale;
+      if (!moved && Math.abs(delta) <= 3) return;
+      moved = true;
+      height = Math.round(Math.min(layout.max, Math.max(CHAT_MIN_HEIGHT, layout.height + delta)));
+      column.style.height = `${height}px`;
+      column.classList.toggle("up", height > CHAT_MIN_HEIGHT);
+    };
+    const up = async () => {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      const remembered = height > CHAT_MIN_HEIGHT + 8 && height < layout.max - 8 ? { set: height } : {};
+      await setChatLayout(moved ? { height, ...remembered } : { height: nextChatSnap(layout) }, scale);
+      this.#chatToBottom = true;
+      this.render({ parts: ["target"] });
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  }
+
+  async #sendChat() {
+    const input = this.element?.querySelector("[data-hud-chat]");
+    const text = String(input?.value ?? this.state.chatDraft ?? "").trim();
+    if (!text) return;
+    this.state.chatDraft = "";
+    if (input) input.value = "";
+    this.#chatToBottom = true;
+    try {
+      await ui.chat.processMessage(text);
+    } catch (error) {
+      this.state.chatDraft = text;
+      if (input) input.value = text;
+      ui.notifications.error(error?.message || String(error));
+    }
+  }
+
+  _attachPartListeners(partId, element, options) {
+    super._attachPartListeners(partId, element, options);
+    // the wheel over rules text moves two lines a notch (Dec 6, Emily: "reduce the scroll amount")
+    element.addEventListener("wheel", event => gentleTextWheel(event, element), { passive: false });
+    if (partId === "hero" || partId === "target") {
+      // Condition icons (Dec 1, Emily): hovering one shows its card, which stays while the pointer is on it.
+      element.addEventListener("pointerover", event => {
+        if (event.target.closest?.(".pt-ccard")) return clearTimeout(this.#cardTimer);
+        const icon = event.target.closest?.(".ah-ci[data-condition-id]");
+        if (icon) this.#showConditionCard(icon, element);
+      });
+      element.addEventListener("pointerout", event => {
+        const from = event.target.closest?.(".ah-ci, .pt-ccard");
+        if (!from) return;
+        const to = event.relatedTarget;
+        if (to?.closest?.(".pt-ccard") || (to && to.closest?.(".ah-ci") === from)) return;
+        this.#scheduleHideCard();
+      });
+      const keep = this.#cardKeep;
+      if (keep && keep.part === partId) {
+        const icon = element.querySelector(`.ah-ci[data-condition-id="${keep.id}"]`);
+        if (icon) this.#showConditionCard(icon, element);
+      }
+    }
+    if (partId === "target") {
+      const input = element.querySelector("[data-hud-chat]");
+      input?.addEventListener("input", event => { this.state.chatDraft = event.currentTarget.value; });
+      input?.addEventListener("keydown", event => {
+        if (event.key !== "Escape") event.stopPropagation();
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); void this.#sendChat(); }
+        else if (event.key === "Escape") { event.stopPropagation(); event.currentTarget.blur(); }
+      });
+      const grip = element.querySelector("[data-hud-grip]");
+      grip?.addEventListener("pointerdown", event => this.#dragChat(event, grip, element));
+    }
+    if (partId === "main") {
+      // Dec 4 (Emily: "lets also make it draggable so a user can resize if they want"): the All panel's top edge has a grip
+      const panelGrip = element.querySelector("[data-panel-grip]");
+      panelGrip?.addEventListener("pointerdown", event => this.#dragPanel(event, panelGrip));
+      panelGrip?.addEventListener("dblclick", () => this.#setPanelHeight(PANEL_MIN));
+      const search = element.querySelector("[data-hud-search]");
+      if (search) {
+        search.addEventListener("input", event => {
+          this.state.query = event.currentTarget.value;
+          this.state.page = 0;
+          this.#renderCardsOnly();
+        });
+        search.addEventListener("keydown", event => {
+          event.stopPropagation();
+          if (event.key === "Escape") ArcHud.#onCloseSearch.call(this);
+        });
+      }
+      for (const list of element.querySelectorAll("[data-mc-list]")) list.addEventListener("pointerdown", event => this.#dragStep(event, list));
+      const mcSearch = element.querySelector("[data-mc-search]");
+      if (mcSearch) {
+        mcSearch.addEventListener("input", event => {
+          const query = event.currentTarget.value.trim().toLowerCase();
+          const edit = this.#macroEditState();
+          if (edit) edit.query = event.currentTarget.value;
+          for (const item of element.querySelectorAll(".pt-mli[data-search]")) item.hidden = Boolean(query) && !item.dataset.search.includes(query);
+        });
+        mcSearch.addEventListener("keydown", event => {
+          event.stopPropagation();
+          if (event.key === "Enter") { event.preventDefault(); element.querySelector(".pt-mli:not([hidden])")?.click(); }
+          else if (event.key === "Escape") {  // closes New's list, keeps the edit
+            event.preventDefault();
+            const edit = this.#macroEditState();
+            if (edit) { Object.assign(edit, { adding: false, query: "" }); this.render({ parts: ["main"] }); }
+          }
+        });
+        if (!this.#mcSearchFocused) { this.#mcSearchFocused = true; requestAnimationFrame(() => mcSearch.focus({ preventScroll: true })); }
+      } else this.#mcSearchFocused = false;
+      // A step opened from the table, or just added, is scrolled into view in the list (a long macro: found live, Dec 7).
+      if (this.#mcReveal) {
+        this.#mcReveal = false;
+        const on = element.querySelector(".pt-msteps .pt-mst.on");
+        const list = on?.closest("[data-mc-scroll]");
+        const reveal = () => {
+          if (!on?.isConnected || !list) return;
+          if (on.offsetTop < list.scrollTop) list.scrollTop = on.offsetTop;
+          else if (on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = on.offsetTop + on.offsetHeight - list.clientHeight;
+        };
+        reveal();
+        setTimeout(reveal, 0);  // after Foundry puts back the list's old scroll position
+      }
+      // New's dashed step shows the action under the pointer
+      const hi = element.querySelector("[data-mc-hi]");
+      if (hi) for (const item of element.querySelectorAll(".pt-mli")) item.addEventListener("pointerenter", () => { hi.textContent = item.querySelector("span")?.textContent ?? ""; });
+      const crSearch = element.querySelector("[data-cr-search]");
+      if (crSearch) {
+        const filter = () => {
+          const query = crSearch.value.trim().toLowerCase();
+          this.state.crQuery = crSearch.value;
+          for (const row of element.querySelectorAll("[data-creature-panel] [data-search]")) {
+            row.hidden = Boolean(query) && !row.dataset.search.includes(query) && !row.textContent.toLowerCase().includes(query);
+            if (!row.matches(".cr-row")) continue;
+            for (let next = row.nextElementSibling; next?.matches?.(".cr-rules, .cr-out"); next = next.nextElementSibling) next.hidden = row.hidden;
+          }
+          // a line of chips goes when none of its chips is left, with the text it had open
+          for (const line of element.querySelectorAll("[data-creature-panel] .al-line")) {
+            line.hidden = ![...line.querySelectorAll("[data-search]")].some(chip => !chip.hidden);
+            for (let next = line.nextElementSibling; next?.matches?.(".cr-rules, .cr-out"); next = next.nextElementSibling) next.hidden = line.hidden;
+          }
+          for (const sub of element.querySelectorAll("[data-cr-sub]")) {
+            let next = sub.nextElementSibling, any = false;
+            while (next && !next.matches("[data-cr-sub]")) { if (next.matches(".cr-row, .al-line, .al-li") && !next.hidden) any = true; next = next.nextElementSibling; }
+            sub.hidden = !any;
+          }
+        };
+        crSearch.addEventListener("input", filter);
+        crSearch.addEventListener("keydown", event => {
+          event.stopPropagation();
+          if (event.key === "Escape") { crSearch.value = ""; filter(); crSearch.blur(); }
+        });
+        if (crSearch.value) filter();
+        // a search that hides the suggested row lets go of it, so the row is there to land on
+        const landing = this.#crLanding && element.querySelector(`[data-creature-panel] .cr-row[data-row-id="${String(this.#crLanding).replace(/["\\]/g, "\\$&")}"]`);
+        if (landing?.hidden) { crSearch.value = ""; filter(); }
+      }
+      element.querySelector("[data-creature-panel]")?.addEventListener("keydown", event => {
+        const row = event.target.closest?.("[data-action='crPick'][data-row-id]");
+        if (!row) return;
+        if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); if (this.state.pick === row.dataset.rowId) ArcHud.#onCrGo.call(this); else ArcHud.#onCrPick.call(this, event, row); }
+        else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault(); event.stopPropagation();
+          const rows = [...element.querySelectorAll("[data-creature-panel] [data-action='crPick'][data-row-id]:not([hidden])")];
+          rows[rows.indexOf(row) + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+        }
+      });
+      const scroller = element.querySelector("[data-cr-scroll]");
+      if (scroller && this.#crScroll) { scroller.scrollTop = this.#crScroll; }
+      if (scroller && this.#crPicked) {
+        // the row just picked, with its text, in view
+        this.#crPicked = false;
+        const row = scroller.querySelector(".cr-row.on, .al-li.on, .al-line.on");
+        let text = null;
+        for (let next = row?.nextElementSibling; next?.matches?.(".cr-rules, .cr-out"); next = next.nextElementSibling) text = next;
+        text?.scrollIntoView?.({ block: "nearest" });
+        row?.scrollIntoView?.({ block: "nearest" });
+        this.#crScroll = scroller.scrollTop;
+        // after the suggestion, the row it brought you to has the focus: Enter uses it, the arrows move on
+        if (this.#crLanding && row?.dataset?.rowId === this.#crLanding) row.focus?.({ preventScroll: true });
+      }
+      this.#crLanding = "";
+      scroller?.addEventListener("scroll", () => { this.#crScroll = scroller.scrollTop; }, { passive: true });
+      // A character's All tab as cards: the search hides what doesn't match (a kind with nothing left goes too), and the
+      // buttons beside it jump to a kind.
+      const alSearch = element.querySelector("[data-al-search]");
+      if (alSearch) {
+        const filter = () => {
+          const query = alSearch.value.trim().toLowerCase();
+          this.state.crQuery = alSearch.value;
+          for (const head of element.querySelectorAll("[data-al-sec]")) {
+            const grid = head.nextElementSibling;
+            let any = false;
+            for (const card of grid?.querySelectorAll?.(".ah-card") ?? []) {
+              card.hidden = Boolean(query) && !card.textContent.toLowerCase().includes(query);
+              any ||= !card.hidden;
+            }
+            head.hidden = !any;
+            if (grid) grid.hidden = !any;
+            const jump = element.querySelector(`[data-al-jump="${head.dataset.alSec}"]`);
+            if (jump) jump.disabled = !any;
+          }
+        };
+        alSearch.addEventListener("input", filter);
+        alSearch.addEventListener("keydown", event => {
+          event.stopPropagation();
+          if (event.key === "Escape") { alSearch.value = ""; filter(); alSearch.blur(); }
+        });
+        if (alSearch.value) filter();
+        for (const jump of element.querySelectorAll("[data-al-jump]")) {
+          jump.addEventListener("click", () => {
+            const head = element.querySelector(`[data-al-sec="${jump.dataset.alJump}"]`);
+            if (head && scroller) scroller.scrollTop = head.offsetTop - scroller.offsetTop;
+          });
+        }
+      }
+      element.querySelector("[data-hud-cards]")?.addEventListener("wheel", event => {
+        const pages = Number(event.currentTarget.dataset.pages) || 1;
+        if (pages < 2) return;
+        event.preventDefault();
+        const page = Math.max(0, Math.min(pages - 1, this.state.page + (event.deltaY > 0 ? 1 : -1)));
+        if (page === this.state.page) return;
+        this.state.page = page;
+        this.#play("cards");
+        this.render({ parts: ["main"] });
+      }, { passive: false });
+      // Right-click steps an option back down, and pins or unpins a card in Favorites.
+      element.addEventListener("contextmenu", event => {
+        const glyph = event.target.closest("[data-action='stepGlyph']");
+        const card = event.target.closest("[data-action='useCard']");
+        if (glyph) {
+          event.preventDefault();
+          this.#step(glyph.dataset.key, -1, Number(glyph.dataset.max) || 1);
+        } else if (card && !card.dataset.saved) {
+          event.preventDefault();
+          togglePinnedAction(this.actor, card.dataset.cardId).then(() => this.render({ parts: ["main", "rail"] }));
+        }
+      });
+    }
+  }
+
+  async #renderCardsOnly() {
+    const field = this.element?.querySelector("[data-hud-search]");
+    const caret = field?.selectionStart ?? null;
+    await this.render({ parts: ["main"] });
+    const next = this.element?.querySelector("[data-hud-search]");
+    if (next) { next.focus(); if (caret !== null) next.setSelectionRange(caret, caret); }
+  }
+
+  syncBounds() {
+    if (!this.element) return;
+    // Edge to edge: the HUD runs right up to the sidebar's panel, or to the screen's edge when it's collapsed. The
+    // sidebar's tab strip (v13+) is a transparent column beside the panel with its buttons at the top, so it doesn't
+    // count: measuring the whole #sidebar left a strip of map between the HUD and the panel.
+    const content = document.querySelector("#sidebar-content") ?? document.querySelector("#sidebar");
+    const painted = paintedLeft(content);
+    const box = usableRightRect(content);
+    const boundary = painted ?? box?.left ?? window.innerWidth;
+    const inset = Math.max(0, Math.ceil(window.innerWidth - boundary));
+    const scale = hudScale(inset);
+    this.element.style.setProperty("--ah-right-inset", `${inset}px`);
+    this.element.style.setProperty("--ah-scale", String(scale));
+    // the All panel's height limit (client setting; the stylesheet also keeps it inside the window)
+    this.element.style.setProperty("--ah-panel-h", `${Math.max(PANEL_MIN, Math.min(PANEL_MAX, Number(setting("panelHeight", PANEL_MIN)) || PANEL_MIN))}px`);
+    const rescaled = scale !== this.state.scale;
+    this.state.scale = scale;
+    const middle = this.element.querySelector(".ah-mid");
+    // Live round 7 (Emily: "why are there empty space for cards when there is more on the second page?"): a page holds
+    // as many cards as the grid really shows across, so count its columns rather than estimating them.
+    const grid = middle?.querySelector("[data-hud-cards]");
+    const tracks = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
+    const columns = tracks > 1 ? tracks : middle?.offsetWidth ? cardColumnsFor(middle.offsetWidth) : this.state.columns;
+    const parts = [];
+    if (columns && columns !== this.state.columns) {
+      this.state.columns = columns;
+      if (this.state.mid === "cards") parts.push("main");
+    }
+    if (rescaled && this.state.rtab === "chat") parts.push("target");
+    if (parts.length) this.render({ parts });
+  }
+
+  async showForCombat({ force = false } = {}) {
+    // ArcHUD turned off by this player (Round 54): nothing shows until the button turns it back on
+    if (!isOn()) return this.rendered ? this.close() : null;
+    if (!force && !setting("autoShow", true) && !this.rendered) return null;
+    const actor = controlledCombatActor(this.actor);
+    if (!actor) return this.close();
+    if (!sameActor(actor, this.actor)) {
+      const filters = getHudPreferences(actor).filters;
+      const tab = isCreature(actor) ? (!filters.tab || filters.tab === "favorites" ? "all" : filters.tab) : filters.tab || "favorites";
+      this.state = { ...this.state, mid: "cards", tab, timing: HUD_TIMING_FILTERS.includes(filters.timing) ? filters.timing : "all", favFilter: FAVORITE_FILTERS.includes(filters.favorites) ? filters.favorites : "all", searchOpen: false, query: "", page: 0, chip: "", composer: blankComposer(), initiativeKind: "",
+        cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null };
+    }
+    this.actor = actor;
+    this.state.targetTokens = localTargetTokens(game.user);
+    this.#takePendingIntel();
+    await ensureCombatEconomy(actor);
+    return this.render({ force: true });
+  }
+
+  /** A creature the GM just clicked: open its Intel (Live round 6). */
+  pendingIntel = "";
+  #takePendingIntel() {
+    const tokenId = this.pendingIntel;
+    if (!tokenId) return false;
+    this.pendingIntel = "";
+    if (!canvas?.tokens?.get?.(tokenId)?.actor) return false;
+    this.state.mid = "composer";
+    this.state.chip = "";
+    this.state.composer = { ...blankComposer(), kind: "defenses", subject: "target", tokenId };
+    return true;
+  }
+
+  refresh(parts = null) {
+    if (!game.combat || !isOn()) return this.rendered ? this.close() : null;
+    const actor = controlledCombatActor(this.actor);
+    if (!actor || !sameActor(actor, this.actor)) return this.showForCombat();
+    if (!this.rendered) return null;
+    if (this.#takePendingIntel()) return this.render({ parts: ["main", "target", "rail"] });
+    const mapped = mapHudParts(parts);
+    return this.render(mapped?.length ? { parts: mapped } : { force: true });
+  }
+
+  async close(options = {}) {
+    if (this.rendered && this.element && !reducedMotion()) {
+      this.element.classList.add("leaving");
+      await new Promise(resolve => window.setTimeout(resolve, 180));
+    }
+    const result = await super.close({ animate: false, ...options });
+    document.body?.classList.remove("arc-hud-active");
+    return result;
+  }
+
+  toggleVisibility() {
+    return this.rendered ? this.close() : this.showForCombat({ force: true });
+  }
+
+  /* ---------- state helpers ---------- */
+
+  closeComposer() {
+    return this.#closeComposer();
+  }
+
+  #openComposer(changes) {
+    const remembered = changes.actionId ? rememberedSelections(getHudPreferences(this.actor).remembered?.[changes.actionId], changes.actionId) : {};
+    this.#play(this.state.mid === "composer" ? "swap" : "open");
+    this.state.mid = "composer";
+    this.state.chip = "";
+    this.state.composer = { ...blankComposer(), selections: { ...remembered }, ...changes };
+    return this.render({ parts: ["main"] });
+  }
+
+  async #closeComposer() {
+    if (this.state.mid !== "composer") return this.render({ parts: ["main"] });
+    await sinkComposer(this.element);
+    this.#play("close");
+    this.state.mid = "cards";
+    this.state.chip = "";
+    this.state.composer = blankComposer();
+    this.state.focusTokenId = null;
+    return this.render({ parts: ["main", "target"] });
+  }
+
+  #action(id) {
+    return this.#context?.actions?.find(action => action.id === id) ?? null;
+  }
+
+  /* ---------- design board rounds 7–12: results, area spells, several targets ---------- */
+
+  /** The state the panels read, with the creature picked from several targets first (the target column shows it). */
+  #focusedState() {
+    // A creature the GM clicked: Intel and the target column are both about it (Live round 6).
+    const intelToken = this.#intelToken();
+    if (intelToken) return { ...this.state, targetTokens: [intelToken] };
+    const tokens = (this.state.targetTokens ?? [...(game.user?.targets ?? [])]).filter(Boolean);
+    const focus = this.state.focusTokenId;
+    if (!focus || !tokens.some(token => token.id === focus)) {
+      if (focus && !tokens.some(token => token.id === focus)) this.state.focusTokenId = null;
+      return this.state;
+    }
+    return { ...this.state, targetTokens: [tokens.find(token => token.id === focus), ...tokens.filter(token => token.id !== focus)] };
+  }
+
+  /** Several targets: the target column lists them, with what the last Strike did to each. */
+  #targetList(hud, composer) {
+    const tokens = hud.tokens ?? [];
+    if (this.state.rtab === "chat" || tokens.length < 2 || this.state.focusTokenId || composer?.out?.cards?.length || hud.initiative) return null;
+    const results = this.state.composer?.results ?? {};
+    const aim = this.state.composer?.result?.tokenId ?? null;
+    const rows = tokens.map(token => {
+      const presentation = getTargetIntelPresentation(token, { viewerActor: this.actor, user: game.user });
+      const result = results[token.id] ?? null;
+      return {
+        id: token.id, name: presentation.name ?? token.name, img: presentation.img || token.document?.texture?.src || token.actor?.img || "",
+        band: presentation.health?.visible ? game.i18n.localize(presentation.health.state ?? "") : "",
+        aim: token.id === aim, hasDeg: Boolean(result?.degree), degCls: `pt-deg ${result?.degree ?? "none"}`, degLabel: result ? attackLabel(result.degree) : "",
+        amount: result?.damage ? String(result.damage.total) : ""
+      };
+    });
+    return { count: tokens.length, rows };
+  }
+
+  /** The spell variant picked in the composer (Heal's one, two or three actions), if any. */
+  #overlay() {
+    return this.state.composer?.selections?.overlay ?? this.#context?.composer?.defaults?.overlay ?? null;
+  }
+
+  #spellOf(action) {
+    const owner = action?.ownerActor ?? this.actor;
+    return owner?.spellcasting?.collections?.get?.(action.entryId)?.get?.(action.spellId) ?? owner?.items?.get?.(action.spellId) ?? null;
+  }
+
+  #castRank(action) {
+    const picks = this.#picks();
+    const option = (action.castOptions ?? []).find(entry => String(entry.index) === String(picks.castOption)) ?? (action.castOptions ?? []).find(entry => entry.usable) ?? null;
+    return option?.rank ?? action.rank ?? null;
+  }
+
+  /** Run an action as its owner (a companion's own actions run as the companion). */
+  async #execute(action, options = {}) {
+    if (!action) return { success: false };
+    const owner = action.ownerActor ?? this.actor;
+    const result = await executeHudAction(owner, action.baseId ?? action.id, { targetToken: this.#targetToken(), ...options });
+    return result;
+  }
+
+  /** The creature the GM clicked, while its Intel is open. */
+  #intelToken() {
+    const tokenId = this.state.mid === "composer" && this.state.composer.kind === "defenses" ? this.state.composer.tokenId : "";
+    const token = tokenId ? canvas?.tokens?.get?.(tokenId) : null;
+    return token?.actor ? token : null;
+  }
+
+  /** The creature Intel is about: the one the GM clicked, else the target. */
+  #intelActor() {
+    return this.#intelToken()?.actor ?? this.#targetToken()?.actor ?? null;
+  }
+
+  async #toggleFact(key) {
+    const actor = this.#intelActor();
+    if (!actor || !game.user.isGM) return;
+    await toggleFact(actor, key.slice(5));
+    return this.render({ parts: ["main", "target"] });
+  }
+
+  #step(key, delta, max) {
+    if (String(key).startsWith("fact:")) return this.#toggleFact(key);
+    const selections = this.state.composer.selections;
+    selections[key] = Math.max(0, Math.min(max, (Number(selections[key]) || 0) + delta));
+    return this.render({ parts: ["main"] });
+  }
+
+  #afterUse(result, { keepComposer = false } = {}) {
+    if (result?.success && !keepComposer) this.#closeComposer();
+    else this.render({ parts: ["main"] });
+  }
+
+  #targetToken() {
+    return (this.state.targetTokens ?? [...(game.user?.targets ?? [])])[0] ?? null;
+  }
+
+  /* ---------- left: hero and party ---------- */
+
+  static async #onToggleParty() {
+    if (this.state.partyOpen) await this.#leave(".ah-plist", 120);
+    else this.#play("roster");
+    this.state.partyOpen = !this.state.partyOpen;
+    this.render({ parts: ["hero", "main"] });
+  }
+
+  static #onOpenMember(event, target) {
+    const memberId = target.dataset.memberId;
+    if (this.state.mid === "composer" && this.state.composer.kind === "member" && this.state.composer.memberId === memberId) {
+      this.#closeComposer();
+      return this.render({ parts: ["hero"] });
+    }
+    this.#openComposer({ kind: "member", memberId });
+    this.render({ parts: ["hero"] });
+  }
+
+  /** The party in the middle (board Round 36 · 3); the button again closes it. */
+  static #onOpenParty() {
+    if (this.state.mid === "composer" && this.state.composer.kind === "party") return this.#closeComposer();
+    this.state.partyOpen = false;
+    return this.#openComposer({ kind: "party" });
+  }
+
+  static async #onPinMember(event, target) {
+    event?.stopPropagation?.();
+    await togglePartyPin(this.actor, target.dataset.memberId);
+    this.render({ parts: ["hero", "main"] });
+  }
+
+  static #onOpenLayer(event, target) {
+    this.#openComposer({ kind: "defenses", subject: target.dataset.subject || "self", layer: target.dataset.layer || "" });
+  }
+
+  /* ---------- middle: tabs, cards, search ---------- */
+
+  static async #onSetTab(event, target) {
+    const tab = target.dataset.tab;
+    if (!HUD_TABS.some(entry => entry.id === tab) && tab !== "all") return;
+    if (this.state.mid === "composer") await sinkComposer(this.element);
+    this.#play(this.state.mid === "composer" ? "close" : "cards");
+    this.state = { ...this.state, tab, page: 0, mid: "cards", composer: blankComposer(), searchOpen: false, query: "" };
+    await this.render({ parts: ["main", "rail"] });
+    this.#saveFilters({ tab });
+  }
+
+  #pendingFilters = {};
+  #saveFiltersTimer = null;
+  #saveFilters(filters) {
+    Object.assign(this.#pendingFilters, filters);
+    const actor = this.actor;
+    clearTimeout(this.#saveFiltersTimer);
+    this.#saveFiltersTimer = setTimeout(() => {
+      const pending = this.#pendingFilters;
+      this.#pendingFilters = {};
+      if (actor) void setHudPreferences(actor, { filters: pending });
+    }, 1500);
+  }
+
+  static async #onSetProfFilter(event, target) {
+    this.#play("cards");
+    this.state.profFilter = String(target.dataset.timing ?? "all");
+    this.state.page = 0;
+    await this.render({ parts: ["main"] });
+  }
+
+  static async #onSetTiming(event, target) {
+    const timing = target.dataset.timing;
+    if (!HUD_TIMING_FILTERS.includes(timing)) return;
+    this.#play("cards");
+    this.state.timing = timing;
+    this.state.page = 0;
+    await this.render({ parts: ["main"] });
+    this.#saveFilters({ timing });
+  }
+
+  /** Favorites: All, Recent (what was used last) or Favorited (pinned). Kept per character like the other filters. */
+  static async #onSetFavFilter(event, target) {
+    const favorites = target.dataset.timing;
+    if (!FAVORITE_FILTERS.includes(favorites)) return;
+    this.#play("cards");
+    this.state.favFilter = favorites;
+    this.state.page = 0;
+    await this.render({ parts: ["main"] });
+    this.#saveFilters({ favorites });
+  }
+
+  static async #onSetSpellRank(event, target) {
+    this.#play("cards");
+    this.state.spellRank = String(target.dataset.timing ?? "all");
+    this.state.page = 0;
+    await this.render({ parts: ["main"] });
+  }
+
+  static async #onOpenSearch() {
+    this.#play("search");
+    this.state.searchOpen = true;
+    this.state.query = "";
+    await this.render({ parts: ["main"] });
+    this.element?.querySelector("[data-hud-search]")?.focus();
+  }
+
+  static #onCloseSearch() {
+    this.state.searchOpen = false;
+    this.state.query = "";
+    this.state.page = 0;
+    this.render({ parts: ["main"] });
+  }
+
+  static #onPage(event, target) {
+    this.#play("cards");
+    const absolute = target.dataset.page !== undefined ? Number(target.dataset.page) : NaN;
+    this.state.page = Math.max(0, Number.isFinite(absolute) ? absolute : this.state.page + (Number(target.dataset.delta) || 0));
+    this.render({ parts: ["main"] });
+  }
+
+  static async #onUseCard(event, target) {
+    const id = target.dataset.cardId;
+    if (target.dataset.saved) return this.#loadSequence(id);
+    // The Proficiencies tab rolls the check straight away; Shift rolls it secretly.
+    if (target.dataset.check) {
+      const statistic = this.actor?.skills?.[target.dataset.check] ?? this.actor?.getStatistic?.(target.dataset.check);
+      const roll = statistic?.check?.roll ?? statistic?.roll;
+      if (typeof roll === "function") await roll.call(statistic.check ?? statistic, { event: composerEvent({ secret: Boolean(event?.shiftKey) }) });
+      return;
+    }
+    const action = this.#action(id);
+    if (!action) return;
+    // A macro opens on what it does; Run plays it (Dec 7).
+    if (action.kind === "macro") return this.#openComposer({ kind: "macro", macroId: action.macroId, actionId: "" });
+    // Strikes open on the Strike, or on Reload when the weapon is empty.
+    this.#openComposer({ kind: "action", actionId: action.id, sub: "" });
+  }
+
+  async #loadSequence(savedId) {
+    const entry = getHudPreferences(this.actor).saved.find(saved => saved.id === savedId);
+    if (!entry) return;
+    for (const step of entry.steps) await prepareHudAction(this.actor, step.actionId, step.selections, this.state.targetTokens ?? []);
+    this.#openComposer({ kind: "plan" });
+  }
+
+  /* ---------- composers ---------- */
+
+  static #onBack() {
+    this.#closeComposer();
+  }
+
+  static #onSetView(event, target) {
+    this.state.composer.view = target.dataset.view || "quick";
+    this.render({ parts: ["main"] });
+  }
+
+  /** The footer's Rules button: the action's whole PF2e text in place of the rows, and back (live round 7). */
+  static #onToggleRules() {
+    this.state.composer.rulesOpen = !(this.#context?.composer?.rulesOpen ?? this.state.composer.rulesOpen);
+    this.render({ parts: ["main"] });
+  }
+
+  static #onToggleChip(event, target) {
+    const chip = target.dataset.chip;
+    this.state.chip = this.state.chip === chip ? "" : chip;
+    this.render({ parts: ["main"] });
+  }
+
+  /** The weapon row: Strike, its other usages (thrown, combination melee), and its PF2e weapon actions (Draw, Grip, Sheathe…). */
+  static async #onWeaponAct(event, target) {
+    const composer = this.state.composer;
+    const act = String(target.dataset.act ?? "");
+    if (act.startsWith("aux:")) {
+      const action = this.#action(composer.actionId);
+      const result = await this.#execute(action, { selections: { aux: act.slice(4) }, event });
+      if (!result?.success && result?.reason) ui.notifications.warn(result.reason);
+      return this.render({ parts: ["main", "rail", "hero"] });
+    }
+    composer.sub = act;
+    composer.view = "quick";
+    composer.holding = false;
+    if (act === "reload") return this.render({ parts: ["main"] });
+    composer.selections.usage = act.startsWith("usage:") ? act.slice(6) : "0";
+    this.render({ parts: ["main"] });
+  }
+
+  static #onPickGlyph(event, target) {
+    const { key, value } = target.dataset;
+    if (target.dataset.locked) return;
+    const step = this.#editingStep();
+    const selections = step ? (step.selections ??= {}) : this.state.composer.selections;
+    if (step && key === "overlay") step.cast = { ...(step.cast ?? {}), overlay: String(value) };
+    // Toggles (fortune, misfortune, secret) switch off when picked again.
+    if (target.dataset.toggle && String(selections[key] ?? "") === String(value)) delete selections[key];
+    else selections[key] = value;
+    // A spell variant sets its own action count.
+    if (target.dataset.actions) selections.actions = target.dataset.actions;
+    this.render({ parts: ["main"] });
+  }
+
+  /** Take loaded ammunition back out of the weapon, the way PF2e's sheet unloads it. */
+  static async #onUnloadAmmo(event, target) {
+    const action = this.#action(this.#context?.composer?.actionId ?? this.state.composer.actionId);
+    const owner = action?.ownerActor ?? this.actor;
+    const weapon = owner?.items?.get?.(action?.itemId);
+    const loaded = weapon?.subitems?.get?.(target.dataset.itemId);
+    if (!loaded?.detach) return;
+    try {
+      await loaded.detach({ skipConfirm: true });
+    } catch (error) {
+      console.error(`${MODULE_ID} | Couldn't unload ${weapon.name}`, error);
+      ui.notifications.error(game.i18n.format("ARCHUD.ActionHud.PF2e.UnloadFailed", { weapon: weapon.name }));
+    }
+    this.render({ parts: ["main"] });
+  }
+
+  /** Post the action's description card to chat without using it: PF2e's own card for the item, spell or action. */
+  static async #onSendToChat() {
+    const action = this.#action(this.#context?.composer?.actionId ?? this.state.composer.actionId);
+    if (!action) return;
+    const owner = action.ownerActor ?? this.actor;
+    try {
+      if (action.kind === "system-action") {
+        const pf2e = game.pf2e?.actions?.get?.(action.actionSlug);
+        const variant = this.#picks().variant;
+        await pf2e?.toMessage?.(variant ? { variant } : {});
+        return;
+      }
+      const item = owner?.items?.get?.(action.itemId ?? action.spellId);
+      if (!item) return;
+      if (action.kind === "spell") {
+        const picks = this.#picks();
+        const option = action.castOptions?.[Number(picks.castOption)] ?? action.castOptions?.find(entry => entry.usable) ?? null;
+        const castRank = option?.rank ?? item.rank;
+        const variant = picks.overlay && item.hasVariants ? item.loadVariant?.({ overlayIds: [picks.overlay], castRank }) : null;
+        await (variant ?? item).toMessage(null, { data: { castRank } });
+        return;
+      }
+      await item.toMessage();
+    } catch (error) {
+      console.error(`${MODULE_ID} | Couldn't post ${action.name} to chat`, error);
+      ui.notifications.error(game.i18n.format("ARCHUD.ActionHud.PF2e.ToChatFailed", { name: action.name }));
+    }
+  }
+
+  /** A situational circumstance bonus or penalty for this roll, −5 to +5. */
+  static #onStepBonus(event, target) {
+    const step = this.#editingStep();
+    const selections = step ? (step.selections ??= {}) : this.state.composer.selections;
+    const next = Math.max(-5, Math.min(5, Math.trunc(Number(selections.bonus) || 0) + (Number(target.dataset.delta) || 0)));
+    if (next) selections.bonus = String(next); else delete selections.bonus;
+    this.render({ parts: ["main"] });
+  }
+
+  /** The composer's picks, with what it chose by default (a spell's first variant) filled in. */
+  #picks() {
+    const picks = { ...(this.#context?.composer?.defaults ?? {}), ...this.state.composer.selections };
+    // Only the Reload view reloads; anywhere else the button strikes.
+    if (!this.#context?.composer?.reloadView) delete picks.reload;
+    return picks;
+  }
+
+  /** Open the sheet of the item behind the composer (a spell's chosen variant opens that variant). */
+  static #onOpenItem() {
+    const action = this.#action(this.#context?.composer?.actionId ?? this.state.composer.actionId);
+    const owner = action?.ownerActor ?? this.actor;
+    const item = owner?.items?.get?.(action?.itemId ?? action?.spellId);
+    if (!item) return;
+    const overlay = this.#picks().overlay;
+    const variant = overlay && item.hasVariants ? item.loadVariant?.({ overlayIds: [overlay] }) : null;
+    (variant ?? item).sheet?.render(true);
+  }
+
+  static #onStepGlyph(event, target) {
+    if (target.dataset.locked) return;
+    this.#step(target.dataset.key, 1, Number(target.dataset.max) || 1);
+  }
+
+  /** A spell rank: the first usable slot or use at that rank. */
+  static #onSetLevel(event, target) {
+    if (target.dataset.disabled) return;
+    const rank = Number(target.dataset.level);
+    const step = this.#editingStep();
+    const action = this.#action(step ? this.#context?.composer?.macroEdit?.step?.actionId : this.state.composer.actionId);
+    const options = action?.castOptions ?? [];
+    const option = options.find(entry => entry.rank === rank && entry.usable) ?? options.find(entry => entry.rank === rank);
+    if (option && step) {
+      (step.selections ??= {}).castOption = String(option.index);
+      step.cast = { ...(step.cast ?? {}), rank };
+    } else if (option) this.state.composer.selections.castOption = String(option.index);
+    this.render({ parts: ["main"] });
+  }
+
+  static async #onUseComposer(event) {
+    const composer = this.state.composer;
+    composer.rulesOpen = false;
+    const action = this.#action(this.#context?.composer?.actionId ?? composer.actionId);
+    if (!action) return;
+    const reloading = Boolean(this.#context?.composer?.reloadView);
+    const token = this.#targetToken();
+    const result = await this.#execute(action, { selections: this.#picks(), event });
+    // After a reload, the composer goes back to the Strike, ready to fire.
+    if (reloading && result?.success) composer.sub = "strike";
+    // After a Strike, its result shows on the right and the main button becomes the damage it calls for.
+    if (!reloading && action.kind === "strike" && result?.success && result.attack !== false && result.output) {
+      composer.result = strikeResult(result.output, result.message, { variantIndex: result.variantIndex, token });
+      // A hit rolls its damage, a critical hit its critical damage, and the card shows it (Emily, Dec 3: "if an action is
+      // a hit it automatically rolls for damage and shows panel").
+      await this.#damageOnHit(composer, action, this.#picks());
+      if (composer.result?.tokenId) composer.results = { ...(composer.results ?? {}), [composer.result.tokenId]: composer.result };
+      delete composer.selections.variant; // the Multi-attack row follows MAP again
+    }
+    // A PF2e action's check shows its result on the right too (Live round 4); a player's secret roll doesn't.
+    const check = action.kind === "system-action" && result?.success ? checkResult(result.output, { secret: Boolean(this.#picks().secret) }) : null;
+    if (check) composer.check = check;
+    const base = action.kind === "spell" && result?.success ? this.#spellOf(action) : null;
+    const spell = base ? spellAtRank(base, null, this.#overlay()) : null;
+    const lasting = Boolean(spell && (spell.system?.area?.value || Object.keys(spell.system?.damage ?? {}).length));
+    if (lasting) composer.area = { ...(composer.area ?? {}), cast: true, castAt: Date.now() - 1000, rank: this.#castRank(action) };
+    this.#afterUse(result, { keepComposer: action.kind === "strike" || lasting || Boolean(check) });
+    this.render({ parts: ["hero", "rail"] });
+  }
+
+  /** Where the result on show is kept: the composer, or the creature panel's last Strike. */
+  #outcomeState() {
+    return this.state.mid === "composer" ? this.state.composer : (this.state.crOut ??= {});
+  }
+
+  /** Roll a Strike's damage with the attack's own context, as PF2e's chat card would, and put it on the result. */
+  async #rollDamageInto(holder, action, picks, kind) {
+    const owner = action?.ownerActor ?? this.actor;
+    const strike = action ? findStrike(owner, action) : null;
+    if (!strike || !holder?.result) return false;
+    const { output: roll, message } = await withDamageMessage(() => rollStrikeDamage(strikeUsage(strike, picks ?? {}), kind, holder.result));
+    if (!roll) return false;
+    holder.result = { ...holder.result, rolled: kind, damage: { ...damageSummary(roll), detail: await damageDetail(roll, message) }, roll };
+    return true;
+  }
+
+  /** A hit rolls its damage and a critical hit its critical damage, without another click. */
+  async #damageOnHit(holder, action, picks) {
+    const degree = holder?.result?.degree;
+    if (!setting("autoRollStrikeDamage", true) || holder?.result?.rolled || (degree !== "s" && degree !== "cs")) return false;
+    return this.#rollDamageInto(holder, action, picks, degree === "cs" ? "critical" : "damage");
+  }
+
+  /** Damage (or Critical) by hand: after a miss the GM overrules, a Strike with no target, or the other roll. */
+  static async #onRollDamage(event, target) {
+    const composer = this.state.composer;
+    const action = this.#action(composer.actionId);
+    if (!await this.#rollDamageInto(composer, action, this.#picks(), target.dataset.kind === "critical" ? "critical" : "damage")) return;
+    if (composer.result.tokenId) composer.results = { ...(composer.results ?? {}), [composer.result.tokenId]: composer.result };
+    this.render({ parts: ["main", "target"] });
+  }
+
+  /**
+   * The GM applies the rolled damage to one creature, as PF2e's chat card buttons do: the whole roll (with the creature's
+   * resistances and weaknesses), a basic save's share of it, or −1 for healing.
+   */
+  static async #onApplyDamage(event, target) {
+    event?.stopPropagation?.();
+    if (!game.user?.isGM) return;
+    const composer = this.#outcomeState();
+    const id = target.dataset.tokenId;
+    const token = canvas?.tokens?.get?.(id);
+    const roll = composer.result?.roll ?? composer.area?.damage?.roll ?? null;
+    if (!token?.actor || !roll) return;
+    const multiplier = Number(target.dataset.multiplier ?? 1);
+    const kind = target.dataset.kind || "full";
+    const shieldBlockRequest = Boolean(composer.shieldBlock) && multiplier > 0;
+    const action = this.#action(composer.actionId) ?? (composer.actionId ? await findHudAction(this.actor, composer.actionId) : null);
+    const item = action?.kind === "spell" ? this.#spellOf(action) : (action?.ownerActor ?? this.actor)?.items?.get?.(action?.itemId) ?? null;
+    const damage = multiplier < 0 ? Math.trunc(multiplier * roll.total) : multiplier === 1 ? roll : roll.alter(multiplier, 0);
+    try {
+      await token.actor.applyDamage({ damage, token: token.document, item, shieldBlockRequest, rollOptions: new Set(roll.options?.rollOptions ?? []) });
+    } catch (error) {
+      console.error(`${MODULE_ID} | Couldn't apply the damage to ${token.name}`, error);
+      return;
+    }
+    composer.shieldBlock = false;
+    if (composer.area?.shieldBlock) composer.area = { ...composer.area, shieldBlock: false };
+    if (composer.result?.roll) composer.applied = { ...(composer.applied ?? {}), [id]: kind };
+    else composer.area = { ...(composer.area ?? {}), applied: { ...(composer.area?.applied ?? {}), [id]: kind } };
+    this.render({ parts: ["main", "target"] });
+  }
+
+  /**
+   * The result card's Hero Point button (live round 7): PF2e's Hero Point reroll of the Strike or check. The new result
+   * replaces the old one on the card; it isn't another action, so it spends nothing and doesn't move MAP.
+   */
+  static async #onHeroReroll(event) {
+    event?.stopPropagation?.();
+    const composer = this.#outcomeState();
+    const old = composer.result ?? composer.check ?? null;
+    if (!old?.messageId) return;
+    const message = await asHud(() => rerollWithHeroPoint(old.messageId));
+    if (!message) return this.render({ parts: ["main", "hero"] });
+    const roll = message.rolls?.[0] ?? null;
+    if (composer.result) {
+      const token = old.tokenId ? canvas?.tokens?.get?.(old.tokenId) ?? null : null;
+      composer.result = { ...strikeResult(roll, message, { variantIndex: old.variantIndex, token }), tokenId: old.tokenId };
+      composer.applied = {};
+      // the new result is the one that counts: a hit rolls its damage
+      const action = this.#action(composer.actionId) ?? (composer.actionId ? await findHudAction(this.actor, composer.actionId) : null);
+      await this.#damageOnHit(composer, action, this.state.mid === "composer" ? this.#picks() : {});
+      if (old.tokenId && this.state.mid === "composer") composer.results = { ...(composer.results ?? {}), [old.tokenId]: composer.result };
+    } else {
+      composer.check = checkResult([{ roll, message, outcome: message.flags?.pf2e?.context?.outcome }], { secret: old.secret }) ?? old;
+    }
+    this.render({ parts: ["main", "hero", "target"] });
+  }
+
+  /** PF2e's Block button: the next damage applied goes through the target's raised shield (Shield Block). */
+  static #onToggleShieldBlock(event) {
+    event?.stopPropagation?.();
+    const composer = this.#outcomeState();
+    composer.shieldBlock = !composer.shieldBlock;
+    if (composer.area) composer.area = { ...composer.area, shieldBlock: composer.shieldBlock };
+    this.render({ parts: ["main"] });
+  }
+
+  /** A weapon's ability (a PF2e roll-option toggle). Switching on an activation spends its actions. */
+  static async #onToggleOption(event, target) {
+    const { domain, option, itemId } = target.dataset;
+    const action = this.#action(this.state.composer.actionId);
+    const owner = action?.ownerActor ?? this.actor;
+    if (!owner?.toggleRollOption) return;
+    const toggle = (this.#context?.composer?.groups ?? []).flatMap(group => group.toggles ?? []).find(entry => entry.domain === domain && entry.option === option) ?? null;
+    const on = !(toggle?.checked ?? target.classList?.contains?.("on") ?? false);
+    const actions = Number(target.dataset.actions) || 0;
+    await owner.toggleRollOption(domain, option, itemId || null, on);
+    if (on && actions) await spendHudActions(owner, { actions, name: toggle?.label ?? "" });
+    // An ability that lasts "until the end of your turn" (Stoke Flames) is switched off when the turn passes.
+    if (toggle?.lasts === "turn") await rememberTurnToggle(owner, { domain, option, itemId: itemId || null }, on);
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  /** Place the spell's area (a v14 Template Region), then target the creatures inside it. */
+  static async #onPlaceArea() {
+    const composer = this.state.composer;
+    const action = this.#action(composer.actionId);
+    const spell = action ? this.#spellOf(action) : null;
+    if (!spell) return;
+    const previous = composer.area?.regionId ? canvas?.scene?.regions?.get?.(composer.area.regionId) : null;
+    const region = await placeSpellArea(spell, this.#castRank(action), this.#overlay());
+    if (!region) return this.render({ parts: ["main"] });
+    if (previous && previous.id !== region.id) await previous.delete?.();
+    composer.area = { ...(composer.area ?? {}), regionId: region.id };
+    // Give Foundry a moment to work out which tokens the region covers, then target them.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await targetTokens(regionTokens(region.id));
+    this.render({ parts: ["main", "target"] });
+  }
+
+  static async #onRemoveArea() {
+    const area = this.state.composer.area;
+    const region = area?.regionId ? canvas?.scene?.regions?.get?.(area.regionId) : null;
+    if (region) await region.delete?.();
+    if (area) area.regionId = null;
+    this.render({ parts: ["main", "target"] });
+  }
+
+  static async #onRollSpellDamage() {
+    const composer = this.state.composer;
+    const action = this.#action(composer.actionId);
+    const spell = action ? this.#spellOf(action) : null;
+    if (!spell) return;
+    const rank = composer.area?.rank ?? this.#castRank(action);
+    const { output: roll, message } = await withDamageMessage(() => rollSpellDamage(spellAtRank(spell, rank, this.#overlay()), rank));
+    if (!roll) return;
+    composer.area = { ...(composer.area ?? {}), damage: { roll, ...damageSummary(roll), detail: await damageDetail(roll, message) } };
+    this.render({ parts: ["main"] });
+  }
+
+  /** A target card's save: the GM (or its owner) rolls it if it hasn't been rolled; after that a click corrects it. */
+  static async #onSaveCycle(event, target) {
+    event?.stopPropagation?.();
+    const composer = this.state.composer;
+    const id = target.dataset.tokenId;
+    const card = this.#context?.composer?.out?.cards?.find(entry => entry.id === id);
+    const token = canvas?.tokens?.get?.(id) ?? (this.#context?.tokens ?? []).find(entry => entry.id === id);
+    const action = this.#action(composer.actionId);
+    const spell = action ? spellAtRank(this.#spellOf(action), null, this.#overlay()) : null;
+    const saveType = spell?.system?.defense?.save?.statistic;
+    const current = card?.degCls?.split(" ").pop() ?? (target.dataset.degree || "none");
+    if ((!current || current === "none") && token?.actor?.isOwner && saveType) {
+      const entry = action.ownerActor ?? this.actor;
+      const dc = entry?.spellcasting?.get?.(action.entryId)?.statistic?.dc?.value;
+      await rollTargetSave(token, saveType, dc, { spell, origin: entry });
+      return this.render({ parts: ["main"] });
+    }
+    const next = DEGREES[(DEGREES.indexOf(current) + 1 + DEGREES.length) % DEGREES.length] ?? "f";
+    composer.area = { ...(composer.area ?? {}), saves: { ...(composer.area?.saves ?? {}), [id]: next } };
+    this.render({ parts: ["main"] });
+  }
+
+  /** One of several targets: the target column shows that creature. */
+  static #onFocusTarget(event, target) {
+    const id = target.dataset.tokenId;
+    this.state.focusTokenId = this.state.focusTokenId === id && !this.#context?.composer?.out?.cards?.length ? null : id;
+    this.render({ parts: ["main", "target"] });
+  }
+
+  static #onUnfocusTarget() {
+    this.state.focusTokenId = null;
+    this.render({ parts: ["main", "target"] });
+  }
+
+  static async #onClearTargets() {
+    await targetTokens([]);
+    this.state.focusTokenId = null;
+    this.render({ parts: ["main", "target"] });
+  }
+
+  /* ---------- the hero's sidebar: Perception, class DC and the spellcasting check (design board round 2–3) ---------- */
+
+  static async #onRollPerception(event, target) {
+    const secret = Boolean(target.dataset.secret);
+    await this.actor?.perception?.roll?.({ event: composerEvent({ secret }), ...(secret ? { rollMode: "blindroll" } : {}) });
+  }
+
+  /* ---------- dying (board Round 53 · 2): the recovery check, with its result applied, and Heroic Recovery ---------- */
+
+  static async #onRollRecovery() {
+    const actor = this.actor;
+    const before = dyingState(actor);
+    if (!before || this.#recovering) return;
+    this.#recovering = true;
+    try {
+      const roll = await actor.rollRecovery?.(composerEvent());
+      const degree = roll?.degreeOfSuccess ?? roll?.options?.degreeOfSuccess;
+      if (!Number.isInteger(degree)) return;
+      const outcome = recoveryOutcome(before, degree);
+      // kept before dying changes, so the render that change brings shows the result
+      this.state.recovery = recoveryRecord(actor, degree, roll.total, before, outcome);
+      await applyRecovery(actor, outcome);
+    } finally {
+      this.#recovering = false;
+    }
+    this.render({ parts: ["hero", "main"] });
+  }
+
+  static async #onHeroicRecovery() {
+    const actor = this.actor;
+    const points = heroPoints(actor)?.value ?? 0;
+    if (!points || !dyingState(actor)) return;
+    const Dialog = globalThis.foundry?.applications?.api?.DialogV2;
+    if (Dialog?.confirm) {
+      const sure = await Dialog.confirm({
+        window: { title: game.i18n.localize("ARCHUD.ActionHud.Dying.Heroic") },
+        content: `<p>${game.i18n.format("ARCHUD.ActionHud.Dying.HeroicConfirm", { count: points })}</p>`,
+        rejectClose: false
+      });
+      if (!sure) return;
+    }
+    await heroicRecovery(actor);
+    this.state.recovery = null;
+    this.render({ parts: ["hero", "main"] });
+  }
+
+  static async #onRollClassDC() {
+    const statistic = this.actor?.classDC ?? Object.values(this.actor?.classDCs ?? {})[0];
+    await (statistic?.check?.roll ?? statistic?.roll)?.call(statistic?.check ?? statistic, { event: composerEvent() });
+  }
+
+  static async #onRollSpellCheck(event, target) {
+    const entry = this.actor?.spellcasting?.get?.(target.dataset.entryId) ?? [...(this.actor?.spellcasting ?? [])].find(candidate => candidate?.statistic);
+    const statistic = entry?.statistic;
+    await (statistic?.check?.roll ?? statistic?.roll)?.call(statistic?.check ?? statistic, { event: composerEvent() });
+  }
+
+  static async #onAddToPlan() {
+    const id = this.#context?.composer?.actionId ?? this.state.composer.actionId;
+    await prepareHudAction(this.actor, id, this.#picks(), this.state.targetTokens ?? []);
+    ui.notifications.info(game.i18n.format("ARCHUD.Notifications.NameIsPreparedForYourTurn", { name: this.#action(id)?.name ?? "" }));
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  static #onHold() {
+    this.state.composer.holding = true;
+    this.render({ parts: ["main"] });
+  }
+
+  static #onCancelHold() {
+    this.state.composer.holding = false;
+    this.render({ parts: ["main"] });
+  }
+
+  static async #onConfirmHold() {
+    const composer = this.state.composer;
+    const action = this.#action(this.#context?.composer?.actionId ?? composer.actionId);
+    if (!action) return;
+    const { holdTrigger, ...selections } = this.#picks();
+    const held = await holdHudAction(this.actor, action, { selections, trigger: holdTrigger });
+    if (!held) return ui.notifications.warn(game.i18n.localize("ARCHUD.ActionHud.Hold.CannotAfford"));
+    this.#closeComposer();
+    this.render({ parts: ["rail"] });
+  }
+
+  static async #onFireHeld(event, target) {
+    const result = await fireHeldAction(this.actor, target.dataset.heldId, { targetToken: this.#targetToken(), event });
+    if (!result?.success && result?.reason) ui.notifications.warn(result.reason);
+    this.render({ parts: ["main", "rail", "hero"] });
+  }
+
+  static async #onDropHeld(event, target) {
+    await dropHeldAction(this.actor, target.dataset.heldId);
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  /* ---------- conditions: the hover card and the Conditions view ---------- */
+
+  #conditionToken() {
+    const id = this.state.focusTokenId;
+    return (id && globalThis.canvas?.tokens?.get?.(id)) || this.#targetToken();
+  }
+
+  #conditionActor(subject) {
+    if (subject !== "target") return this.actor;
+    const fromComposer = this.state.composer?.kind === "conditions" && this.state.composer.tokenId ? globalThis.canvas?.tokens?.get?.(this.state.composer.tokenId) : null;
+    const token = fromComposer ?? this.#conditionToken();
+    return token?.actor ?? token?.document?.actor ?? null;
+  }
+
+  #scheduleHideCard() {
+    clearTimeout(this.#cardTimer);
+    this.#cardTimer = setTimeout(() => this.#hideConditionCard(), 260);
+  }
+
+  #hideConditionCard() {
+    clearTimeout(this.#cardTimer);
+    this.#card?.remove();
+    this.#card = null;
+    this.#cardKeep = null;
+  }
+
+  #showConditionCard(icon, section) {
+    clearTimeout(this.#cardTimer);
+    const id = icon.dataset.conditionId;
+    const subject = icon.dataset.subject || "self";
+    if (this.#card?.isConnected && this.#card.dataset.conditionId === id) return;
+    const actor = this.#conditionActor(subject);
+    // A condition another one brings with it (Restrained's Off-Guard and Immobilized) isn't an item of its own: show it, don't edit it.
+    const own = actor?.items?.get?.(id);
+    const item = own ?? [...(actor?.conditions?.active ?? [])].find(condition => condition?.id === id);
+    if (!item) return;
+    this.#card?.remove();
+    const esc = text => String(text ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+    const value = item.value ?? null;
+    const name = String(item._source?.name ?? item.name ?? "").replace(value === null ? /$^/ : new RegExp(`\\s+${value}$`), "");
+    const canEdit = Boolean(actor.isOwner && own);
+    const L = key => game.i18n.localize(`ARCHUD.ActionHud.PF2e.Conditions.${key}`);
+    const attrs = `data-subject="${subject}" data-condition-id="${esc(id)}"`;
+    const step = value === null ? "" : canEdit
+      ? `<span class="pt-cstep"><button type="button" data-action="condStep" ${attrs} data-delta="-1" aria-label="${esc(L("Lower"))}">−</button><b>${value}</b><button type="button" data-action="condStep" ${attrs} data-delta="1" aria-label="${esc(L("Raise"))}">+</button></span>`
+      : `<b class="pt-cval">${value}</b>`;
+    const card = document.createElement("div");
+    card.className = `pt-ccard ${subject === "target" ? "left" : ""}`;
+    card.dataset.conditionId = id;
+    card.innerHTML = `<header><img src="${esc(item.img)}" alt=""><strong>${esc(name)}</strong>${step}</header>`
+      + `<div class="pt-cctext">${esc(conditionText(item.system?.description?.value || item.description || globalThis.game?.pf2e?.ConditionManager?.getCondition?.(item.slug)?.description))}</div>`
+      + `<footer><button type="button" class="pt-ccbtn" data-action="openConditions" ${attrs}><i class="fa-solid fa-list"></i>${esc(game.i18n.localize("ARCHUD.ActionHud.PF2e.Conditions.Title"))}</button>`
+      + `<button type="button" class="pt-ccbtn" data-action="condChat" ${attrs}><i class="fa-solid fa-comment"></i>${esc(L("Chat"))}</button>`
+      + `<span class="ah-sp"></span>${canEdit ? `<button type="button" class="pt-ccbtn" data-action="condRemove" ${attrs}><i class="fa-solid fa-xmark"></i>${esc(L("Remove"))}</button>` : ""}</footer>`;
+    section.append(card);
+    // Beside the portrait, level with the icon, but never past the screen's edge (Dec 6, Emily: "to many conditions makes the
+    // flyout go below the screen"). The HUD is scaled, so place it in the HUD's own pixels.
+    const scale = (this.element?.getBoundingClientRect().width || 1) / (this.element?.offsetWidth || 1) || 1;
+    const sectionBox = section.getBoundingClientRect();
+    const art = icon.closest(".ah-art")?.getBoundingClientRect() ?? icon.getBoundingClientRect();
+    const place = conditionCardPlace({
+      side: subject === "target" ? "left" : "right", scale, sectionTop: sectionBox.top, sectionLeft: sectionBox.left,
+      iconTop: icon.getBoundingClientRect().top, artLeft: art.left, artRight: art.right,
+      cardWidth: card.offsetWidth, cardHeight: card.offsetHeight, viewHeight: globalThis.innerHeight || document.documentElement.clientHeight
+    });
+    card.style.top = `${place.top}px`;
+    card.style.left = `${place.left}px`;
+    this.#card = card;
+    this.#cardKeep = { part: section.dataset.applicationPart ?? (subject === "target" ? "target" : "hero"), id };
+  }
+
+  static #onOpenConditions(event, target) {
+    const subject = target.dataset.subject || "self";
+    this.#hideConditionCard();
+    const token = subject === "target" ? this.#conditionToken() : null;
+    if (this.state.mid === "composer" && this.state.composer.kind === "conditions" && this.state.composer.subject === subject) return this.#closeComposer();
+    this.#openComposer({ kind: "conditions", subject, tokenId: token?.id ?? "", conditionId: target.dataset.conditionId ?? "" });
+  }
+
+  static async #onCondStep(event, target) {
+    const actor = this.#conditionActor(target.dataset.subject);
+    const item = actor?.items?.get?.(target.dataset.conditionId);
+    if (!item?.slug || !actor.isOwner) return;
+    if (Number(target.dataset.delta) > 0) await actor.increaseCondition?.(item.slug);
+    else await actor.decreaseCondition?.(item.slug);
+    this.render();
+  }
+
+  static async #onCondRemove(event, target) {
+    const actor = this.#conditionActor(target.dataset.subject);
+    const item = actor?.items?.get?.(target.dataset.conditionId);
+    if (!item?.slug || !actor.isOwner) return;
+    this.#hideConditionCard();
+    await actor.decreaseCondition?.(item.slug, { forceRemove: true });
+    this.render();
+  }
+
+  static async #onCondAdd(event, target) {
+    const actor = this.#conditionActor(target.dataset.subject);
+    const slug = this.element?.querySelector("[data-hud-addcond]")?.value;
+    if (!slug || !actor?.isOwner) return;
+    await actor.increaseCondition?.(slug);
+    this.render();
+  }
+
+  static async #onCondChat(event, target) {
+    const item = this.#conditionActor(target.dataset.subject)?.items?.get?.(target.dataset.conditionId);
+    await item?.toMessage?.();
+  }
+
+  /* ---------- plan, history, held ---------- */
+
+  static #onOpenList(event, target) {
+    const kind = target.dataset.list;
+    if (this.state.mid === "composer" && this.state.composer.kind === kind) return this.#closeComposer();
+    this.#openComposer({ kind });
+  }
+
+  static #onSelectHistory(event, target) {
+    const selection = new Set(this.state.composer.historySelection);
+    const index = target.dataset.index;
+    if (selection.has(index)) selection.delete(index); else selection.add(index);
+    this.state.composer.historySelection = [...selection];
+    this.render({ parts: ["main"] });
+  }
+
+  static async #onUndoTo(event, target) {
+    const result = await undoHudActionsThrough(this.actor, target.dataset.index);
+    if (!result.success) ui.notifications.warn(result.reason);
+    this.render({ parts: ["main", "hero", "rail"] });
+  }
+
+  static async #onUndoLast() {
+    if (this.state.composer) this.state.composer.endMenu = false;
+    const result = await undoLastHudAction(this.actor);
+    if (result.success) ui.notifications.info(game.i18n.format("ARCHUD.Notifications.ActionNameWasUndone", { actionName: result.actionName }));
+    else ui.notifications.warn(result.reason);
+    this.render({ parts: ["main", "hero", "rail"] });
+  }
+
+  /** The macro's Run: as clicking it on the hotbar would, for this character; the composer closes so its steps show on the HUD. */
+  static async #onRunMacro(event) {
+    const id = this.state.composer.macroId;
+    const action = this.#action(`macro:${id}`);
+    await this.#closeComposer();
+    if (action) return this.#execute(action, { event });
+    const macro = game.macros?.get?.(id);
+    return macro?.execute?.({ actor: this.actor, token: this.actor?.getActiveTokens?.()?.[0] ?? null });
+  }
+
+  /** The macro's Sheet: Foundry's own macro window (name, picture, script). */
+  static #onEditMacro() {
+    game.macros?.get?.(this.state.composer.macroId)?.sheet?.render?.(true);
+  }
+
+  /* ---------- a macro's edit mode (Dec 7, board Round 61) ---------- */
+
+  /** The step whose choices are open in edit mode, if any: picks, the roll toggles and the rank go to it, not to the composer. */
+  #editingStep() {
+    const edit = this.state.composer.kind === "macro" ? this.state.composer.macroEdit : null;
+    return edit && !edit.adding && Number.isInteger(edit.pick) ? edit.steps[edit.pick] ?? null : null;
+  }
+
+  #macroEditState() {
+    return this.state.composer.kind === "macro" ? this.state.composer.macroEdit ?? null : null;
+  }
+
+  /** Edit (the pen beside Sheet): the steps as a draft; Save writes them, Cancel (or the pen again) drops them. */
+  static #onMacroEdit() {
+    const composer = this.state.composer;
+    if (composer.macroEdit) return ArcHud.#onMacroCancel.call(this);
+    const history = game.macros?.get?.(composer.macroId)?.flags?.[MODULE_ID]?.history;
+    if (!Array.isArray(history?.steps)) return;
+    composer.macroEdit = { steps: foundry.utils.deepClone(history.steps), pick: null, adding: false, kind: "all", query: "" };
+    this.render({ parts: ["main"] });
+  }
+
+  static #onMacroCancel() {
+    this.state.composer.macroEdit = null;
+    this.render({ parts: ["main"] });
+  }
+
+  static async #onMacroSave() {
+    const composer = this.state.composer;
+    const edit = composer.macroEdit;
+    const macro = game.macros?.get?.(composer.macroId);
+    if (!edit || !macro || !edit.steps.length) return;
+    await saveMacroSteps(macro, edit.steps);
+    composer.macroEdit = null;
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  /** A step clicked: its choices open beside the list; clicking it again goes back to the table. */
+  static #onMacroPick(event, target) {
+    const edit = this.#macroEditState();
+    if (!edit || Date.now() - this.#mcDraggedAt < 400) return;
+    const index = Number(target.dataset.index);
+    edit.adding = false;
+    edit.pick = edit.pick === index ? null : index;
+    this.#mcReveal = edit.pick !== null;
+    this.render({ parts: ["main"] });
+  }
+
+  static #onMacroRemove(event, target) {
+    const edit = this.#macroEditState();
+    if (!edit) return;
+    const index = Number(target.dataset.index);
+    edit.steps.splice(index, 1);
+    if (edit.pick === index) edit.pick = null;
+    else if (Number.isInteger(edit.pick) && edit.pick > index) edit.pick -= 1;
+    this.render({ parts: ["main"] });
+  }
+
+  static #onMacroNew() {
+    const edit = this.#macroEditState();
+    if (!edit) return;
+    Object.assign(edit, { adding: true, pick: null, query: "" });
+    this.#mcReveal = true;  // New's dashed step at the end of the list
+    this.render({ parts: ["main"] });
+  }
+
+  static #onMacroKind(event, target) {
+    const edit = this.#macroEditState();
+    if (!edit) return;
+    edit.kind = target.dataset.kind || "all";
+    this.render({ parts: ["main"] });
+  }
+
+  /** New: the action clicked joins the end with the choices it was last used with, and opens. */
+  static #onMacroAdd(event, target) {
+    const edit = this.#macroEditState();
+    const action = this.#action(target.dataset.actionId);
+    if (!edit || !action) return;
+    const prefs = getHudPreferences(this.actor);
+    edit.steps.push(stepOf(action, rememberedSelections(prefs.remembered?.[action.id], action.id)));
+    Object.assign(edit, { adding: false, pick: edit.steps.length - 1, query: "" });
+    this.#mcReveal = true;
+    this.render({ parts: ["main"] });
+  }
+
+  /** Move a step (what a drag ends in; data-from / data-to). */
+  static #onMacroMove(event, target) {
+    const edit = this.#macroEditState();
+    if (!edit) return;
+    edit.pick = moveStep(edit.steps, Number(target.dataset.from), Number(target.dataset.to), Number.isInteger(edit.pick) ? edit.pick : null);
+    this.render({ parts: ["main"] });
+  }
+
+  #mcDraggedAt = 0;
+  #mcSearchFocused = false;
+  #mcReveal = false;
+
+  /**
+   * Drag a step's row (Dec 7, Emily: "when draging and reordering it should look like you are dragging and reordering the entire row";
+   * "dragging a row should not be tilted"; no handle: the 6 dots "should never exist"). The whole row lifts and follows the pointer,
+   * the others make room around an empty slot where it will land, and the list scrolls when the pointer nears its top or bottom.
+   */
+  #dragStep(event, list) {
+    const row = event.target.closest?.("[data-mc-step]");
+    if (!row || event.button !== 0 || event.target.closest("button, input, select, a")) return;
+    const edit = this.#macroEditState();
+    if (!edit || edit.steps.length < 2) return;
+    const from = Number(row.dataset.mcStep);
+    const scroller = list.closest("[data-mc-scroll]") ?? list;
+    const startY = event.clientY;
+    let float = null, grab = 0, scale = 1, frame = 0, lastY = startY;
+    const others = () => [...list.querySelectorAll("[data-mc-step]")].filter(entry => entry !== row);
+    const place = () => {
+      const host = list.getBoundingClientRect();
+      float.style.top = `${(lastY - host.top) / scale - grab}px`;
+      // the slot goes before the first row whose middle is below the pointer
+      const next = others().find(entry => { const box = entry.getBoundingClientRect(); return lastY < box.top + box.height / 2; });
+      const parent = row.parentElement;
+      if (next) { if (row.nextElementSibling !== next) parent.insertBefore(row, next); }
+      else {
+        const last = others().at(-1);
+        if (last && last.nextElementSibling !== row) last.after(row);
+      }
+    };
+    const scroll = () => {
+      const box = scroller.getBoundingClientRect();
+      const edge = 28 * scale;
+      const step = lastY < box.top + edge ? -6 : lastY > box.bottom - edge ? 6 : 0;
+      if (step) { scroller.scrollTop += step; place(); }
+      frame = requestAnimationFrame(scroll);
+    };
+    const begin = () => {
+      const box = row.getBoundingClientRect();
+      scale = box.width / (row.offsetWidth || box.width) || 1;
+      grab = (startY - box.top) / scale;
+      if (row.tagName === "TR") {
+        float = document.createElement("table");
+        float.className = row.closest("table").className;
+        float.append(document.createElement("tbody"));
+        float.tBodies[0].append(row.cloneNode(true));
+      } else float = row.cloneNode(true);
+      float.classList.add("pt-mfloat");
+      float.style.width = `${row.offsetWidth}px`;
+      float.style.left = `${row.offsetLeft}px`;
+      list.append(float);
+      row.classList.add("pt-mslot");
+      list.classList.add("dragging");
+      frame = requestAnimationFrame(scroll);
+    };
+    const move = moved => {
+      lastY = moved.clientY;
+      if (!float) {
+        if (Math.abs(lastY - startY) < 5) return;
+        begin();
+      }
+      moved.preventDefault();
+      place();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      cancelAnimationFrame(frame);
+      if (!float) return;
+      const to = [...list.querySelectorAll("[data-mc-step]")].filter(entry => !entry.classList.contains("pt-mfloat") && !entry.closest(".pt-mfloat")).indexOf(row);
+      float.remove();
+      row.classList.remove("pt-mslot");
+      list.classList.remove("dragging");
+      this.#mcDraggedAt = Date.now();
+      edit.pick = moveStep(edit.steps, from, to, Number.isInteger(edit.pick) ? edit.pick : null);
+      this.render({ parts: ["main"] });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  /** The picked steps as a Foundry macro: in your macros and on the hotbar (Dec 7: "saving should be saved as a macro instead of a sequence"). */
+  static async #onSaveMacro() {
+    const history = getHudUndoHistory(this.actor);
+    const chosen = this.state.composer.historySelection.map(Number).sort((a, b) => a - b).map(index => history[index]).filter(record => record?.actionId);
+    if (!chosen.length) return;
+    const prefs = getHudPreferences(this.actor);
+    const remembered = Object.fromEntries(chosen.map(record => [record.actionId, rememberedSelections(prefs.remembered?.[record.actionId], record.actionId)]));
+    const made = await createHistoryMacro(this.actor, chosen, { actions: this.#context?.actions ?? [], remembered });
+    if (!made) return;
+    ui.notifications.info(game.i18n.format("ARCHUD.ActionHud.History.Saved", { name: made.macro.name }));
+    this.state.composer.historySelection = [];
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  static async #onRemovePlanned(event, target) {
+    await removePreparedHudAction(this.actor, target.dataset.plannedId);
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  static async #onClearPlan() {
+    for (const entry of this.#context?.planned ?? []) await removePreparedHudAction(this.actor, entry.id);
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  static async #onRunPlan(event) {
+    for (const entry of [...(this.#context?.planned ?? [])]) {
+      const result = await executeHudAction(this.actor, entry.actionId, { selections: entry.selections, targetToken: this.#targetToken(), event });
+      if (!result.success) break;
+      await removePreparedHudAction(this.actor, entry.id);
+    }
+    this.render({ parts: ["main", "hero", "rail"] });
+  }
+
+  /* ---------- the GM's creature panel ---------- */
+
+  #crScroll = 0;
+  #crPicked = false;
+  /** The row the suggestion just brought you to, and until when the footer's button (now under the pointer) waits. */
+  #crLanding = "";
+  #crGoHold = 0;
+
+  static #onCrCat(event, target) {
+    const cat = target.dataset.cat;
+    if (!cat || cat === this.state.cat) return;
+    this.state.cat = cat;
+    this.state.menuOpen = false;
+    this.#crScroll = 0;
+    this.render({ parts: ["main"] });
+  }
+
+  /**
+   * Pick a row (or the suggestion). Picking the picked row again lets it go.
+   * Dec 4 (Emily: "when an action is suggested it should bring you to that action instead of using it automatically"):
+   * the suggestion takes you to its row — its category if the list shows another one, past a search that hides it,
+   * scrolled into view with its text open — and nothing is used. The Strike button that takes the suggestion's place
+   * ignores clicks for a moment, so a double-click on the suggestion doesn't roll it.
+   */
+  static #onCrPick(event, target) {
+    const id = target?.dataset?.rowId ?? "";
+    const fromSuggestion = target?.classList?.contains("sug");
+    if (fromSuggestion) {
+      const row = this.#context?.creature?.rowsById?.[id];
+      if (row?.cat && this.state.cat !== "all" && this.state.cat !== row.cat) this.state.cat = row.cat;
+      this.#crLanding = id;
+      this.#crGoHold = Date.now() + 700;
+    }
+    this.state.pick = !fromSuggestion && this.state.pick === id ? "" : id;
+    this.#crPicked = Boolean(this.state.pick);
+    // another row: the last Strike's card goes with the row it belonged to
+    if (this.state.crOut?.rowId !== this.state.pick) this.state.crOut = null;
+    this.state.menuOpen = false;
+    this.render({ parts: ["main"] });
+  }
+
+  /** The composer's End turn caret (out of actions): Undo last, and the action that can't be used. */
+  static #onEndMenu() {
+    if (!this.state.composer) return;
+    this.state.composer.endMenu = !this.state.composer.endMenu;
+    this.render({ parts: ["main"] });
+  }
+
+  static #onCrMenu() {
+    this.state.menuOpen = !this.state.menuOpen;
+    this.render({ parts: ["main"] });
+  }
+
+  static async #onCrMenuPick(event, target) {
+    const pick = target.dataset.pick;
+    this.state.menuOpen = false;
+    if (pick === "endTurn") return ArcHud.#onEndTurn.call(this);
+    const row = this.#context?.creature?.rowsById?.[this.state.pick];
+    // a character's pick, with its choices: the composer its card opens
+    if (pick === "open") return row ? this.#openComposer({ kind: "action", actionId: row.actionId, sub: "" }) : this.render({ parts: ["main"] });
+    if (row?.kind === "strike") await this.#creatureDamage(row, pick === "critical" ? "critical" : "damage");
+    this.render({ parts: ["main"] });
+  }
+
+  /** The footer's button: Strike the picked row (damage follows a hit by itself), or use the picked ability. */
+  static async #onCrGo() {
+    const row = this.#context?.creature?.rowsById?.[this.state.pick];
+    if (!row || Date.now() < this.#crGoHold) return;
+    this.state.menuOpen = false;
+    if (this.#context?.creature?.player) return this.#allGo(row);
+    if (row.kind === "strike") return this.#creatureStrike(row);
+    const item = this.actor.items.get(row.itemId);
+    if (!item) return;
+    if (row.kind === "passive") {
+      await item.toMessage?.();
+      return;
+    }
+    const result = await this.#execute(this.#action(row.actionId) ?? await findHudAction(this.actor, row.actionId));
+    if (result?.success) this.state.pick = "";
+    this.render({ parts: ["main", "hero", "rail"] });
+  }
+
+  /**
+   * A character's pick, used from the All tab (board Round 40). A Strike rolls at the turn's MAP with the choices last
+   * made for that weapon, and its damage follows a hit; an action with nothing to choose is used and its check shows
+   * under it; anything with a choice to make opens the composer its card opens.
+   */
+  async #allGo(row) {
+    const action = this.#action(row.actionId);
+    if (!action) return;
+    if (!row.direct) return this.#openComposer({ kind: "action", actionId: action.id, sub: "" });
+    const selections = rememberedSelections(getHudPreferences(this.actor).remembered?.[action.id], action.id);
+    if (action.kind === "strike") return this.#creatureStrike(row, selections);
+    const result = await this.#execute(action, { selections });
+    const check = action.kind === "system-action" && result?.success ? checkResult(result.output, { secret: false }) : null;
+    this.state.crOut = check ? { rowId: row.id, actionId: action.id, check } : null;
+    this.#crPicked = true;
+    this.render({ parts: ["main", "hero", "rail"] });
+  }
+
+  async #creatureStrike(row, selections = {}) {
+    const action = this.#action(row.actionId) ?? await findHudAction(this.actor, row.actionId);
+    if (!action) return;
+    const token = this.#targetToken();
+    const result = await this.#execute(action, { selections });
+    if (!result?.success || !result.output) return this.render({ parts: ["main"] });
+    const outcome = strikeResult(result.output, result.message, { variantIndex: result.variantIndex, token });
+    this.state.lastStrike = outcome ? { ...outcome, rowId: row.id } : null;
+    // The picked row opens on the result. A hit rolls its damage, a critical hit its critical damage, without another
+    // click (board round 27), and the card shows it with the apply buttons.
+    this.state.crOut = outcome ? { rowId: row.id, actionId: action.id, result: outcome, applied: {}, shieldBlock: false } : null;
+    this.#crPicked = true;
+    if (this.state.crOut) await this.#damageOnHit(this.state.crOut, action, selections);
+    // Draconic Momentum and the like: a critical hit recharges an ability.
+    if (outcome?.degree === "cs") {
+      for (const entry of critRecharges(this.actor)) {
+        const item = rechargeItemFor(this.actor, entry.target);
+        if (item) await clearRecharge(this.actor, item.id);
+      }
+    }
+    this.render({ parts: ["main", "hero", "rail", "target"] });
+  }
+
+  /** The menu's Roll damage / Critical damage: for the picked Strike, by hand. */
+  async #creatureDamage(row, kind) {
+    const action = this.#action(row.actionId) ?? await findHudAction(this.actor, row.actionId);
+    if (!action) return;
+    const last = this.state.lastStrike?.rowId === row.id ? this.state.lastStrike : null;
+    const holder = this.state.crOut?.rowId === row.id ? this.state.crOut : { rowId: row.id, actionId: action.id, result: last ?? { degree: null, total: "" }, applied: {}, shieldBlock: false };
+    if (await this.#rollDamageInto(holder, action, {}, kind)) { holder.applied = {}; this.state.crOut = holder; this.#crPicked = true; }
+  }
+
+  /** The recharge pill: the GM says it's back now (a re-enabler the HUD didn't catch). */
+  static async #onCrReady(event, target) {
+    event?.stopPropagation?.();
+    await clearRecharge(this.actor, target.dataset.itemId);
+    this.render({ parts: ["main"] });
+  }
+
+  async #creatureFacts(facts, on) {
+    if (!game.user.isGM) return;
+    if (on) await revealFacts(this.actor, facts);
+    else await concealFacts(this.actor, facts);
+    this.render({ parts: ["main", "target"] });
+  }
+
+  static async #onCrFact(event, target) {
+    event?.stopPropagation?.();
+    if (!game.user.isGM) return;
+    await toggleFact(this.actor, target.dataset.fact);
+    this.render({ parts: ["main", "target"] });
+  }
+
+  static #onCrFactsAll(event, target) {
+    return this.#creatureFacts(["level", "ac", "fortitude", "reflex", "will", "hp", "weaknesses", "resistances", "immunities"], target.dataset.on === "1");
+  }
+
+  static #onCrFactsGroup(event, target) {
+    const facts = target.dataset.group === "defenses" ? ["ac", "fortitude", "reflex", "will"] : ["hp", "weaknesses", "resistances", "immunities"];
+    return this.#creatureFacts(facts, target.dataset.on === "1");
+  }
+
+  static #onCrSheet() {
+    this.actor?.sheet?.render(true);
+  }
+
+  static #onCrItem(event, target) {
+    this.actor?.items?.get?.(target.dataset.itemId)?.sheet?.render(true);
+  }
+
+  /* ---------- turn ---------- */
+
+  static async #onEndTurn() {
+    if (this.state.composer) this.state.composer.endMenu = false;
+    const combat = game.combat;
+    const combatant = combatantForActor(this.actor, combat);
+    if (combat && combatant && combat.combatant?.id === combatant.id) await combat.nextTurn();
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  static async #onUndoEndTurn() {
+    if (game.user.isGM) await game.combat?.previousTurn();
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  /* ---------- right: target and shortcuts ---------- */
+
+  static #onOpenTarget() {
+    if (this.state.mid === "composer" && this.state.composer.kind === "defenses" && this.state.composer.subject === "target") return this.#closeComposer();
+    this.#openComposer({ kind: "defenses", subject: "target" });
+  }
+
+  static #onSetRtab(event, target) {
+    const rtab = target.dataset.rtab === "chat" ? "chat" : "target";
+    if (rtab === "target" && this.state.rtab !== "chat") return ArcHud.#onOpenTarget.call(this);
+    if (rtab === this.state.rtab) return;
+    this.state.rtab = rtab;
+    if (rtab === "chat") { this.state.unread = 0; this.#chatToBottom = true; }
+    this.#play("chat");
+    this.render({ parts: ["target", "rail"] });
+  }
+
+  static #onToggleChatCard(event, target) {
+    const id = target.dataset.messageId ?? "";
+    this.state.chatOpenId = this.state.chatOpenId === id ? "" : id;
+    this.render({ parts: ["target"] });
+  }
+
+  static #onChatFullCard(event, target) {
+    openFullCard(target.dataset.messageId);
+  }
+
+  static async #onSendChat() {
+    await this.#sendChat();
+  }
+
+  static async #onSetMessageMode(event, target) {
+    await setMessageMode(target.dataset.mode);
+    this.render({ parts: ["rail"] });
+  }
+
+  static #onExportChat() {
+    exportChatLog();
+  }
+
+  static async #onClearChat() {
+    await clearChatLog();
+  }
+
+  /** A check just resolved: float its outcome over the hero's or the target's portrait. */
+  async flyOutcome(message) {
+    if (!this.rendered || this.collapsed || !setting("flyText", true)) return;
+    const token = this.#targetToken();
+    const fly = rollFlyText(message, { hero: this.actor, target: token?.actor ?? null, targetToken: token });
+    if (!fly) return;
+    await afterDice(message);
+    if (this.rendered) showFlyText(this.element, fly, { scale: this.state.scale || 1 });
+  }
+
+  noteChatMessage(message) {
+    if (!message || message.visible === false) return;
+    if (this.state.rtab !== "chat" && !message.isAuthor) this.state.unread = Math.min(99, (this.state.unread || 0) + 1);
+  }
+
+  static #onRecall() {
+    const id = this.#context?.shortcuts?.recall;
+    const action = id ? this.#action(id) : null;
+    if (!action) return ui.notifications.warn(game.i18n.localize("ARCHUD.ActionHud.Shortcuts.NoRecall"));
+    this.#openComposer({ kind: "action", actionId: action.id });
+  }
+
+  /** "Intel": the target's defenses as the party knows them (and the GM's reveal switches). */
+  static #onScan() {
+    if (!this.#context?.shortcuts?.scan) return ui.notifications.warn(game.i18n.localize("ARCHUD.ActionHud.Shortcuts.NoScan"));
+    ArcHud.#onOpenTarget.call(this);
+  }
+
+  static async #onResetIntel() {
+    const actor = this.#intelActor();
+    if (!actor || !game.user.isGM) return;
+    await resetIntel(actor);
+    this.render({ parts: ["main", "target"] });
+  }
+
+  static #onTargetMember(event, target) {
+    const token = game.actors.get(target.dataset.memberId)?.getActiveTokens?.()[0];
+    token?.setTarget?.(!token.isTargeted, { releaseOthers: true });
+  }
+
+  static #onOpenSheet(event, target) {
+    game.actors.get(target.dataset.memberId)?.sheet?.render(true);
+  }
+
+  static async #onRollSave(event, target) {
+    const request = this.state.requestedSave;
+    const statistic = this.actor.saves?.[target.dataset.save];
+    if (!statistic?.roll) return;
+    const dc = Number(request?.dc);
+    await statistic.roll({ skipDialog: true, ...(Number.isFinite(dc) && dc > 0 ? { dc: { value: dc } } : {}) });
+    this.state.requestedSave = null;
+    this.render({ parts: ["main"] });
+  }
+
+  requestSave(request = {}) {
+    if (request.actorUuid && ![this.actor?.uuid, this.actor?.id].includes(request.actorUuid)) return false;
+    const label = request.label ?? game.i18n.format("ARCHUD.ActionHud.SaveSave", { save: game.i18n.localize(`ARCHUD.ActionHud.PF2e.Saves.${request.key}`) });
+    this.state.requestedSave = { key: request.key, dc: request.dc ?? null, label: request.dc ? `${label} · DC ${Number(request.dc)}` : label };
+    this.render({ parts: ["main"] });
+    return true;
+  }
+
+  useHotkey(digit) {
+    if (this.collapsed || this.state.mid !== "cards") return false;
+    const index = digit === 0 ? 9 : digit - 1;
+    const card = this.element?.querySelectorAll("[data-hud-cards] [data-action='useCard']")?.[index];
+    if (!card || index >= HOTKEY_CARDS) return false;
+    card.click();
+    return true;
+  }
+}
+
+let hud = null;
+const refresh = createHudRefreshScheduler(parts => hud?.refresh(parts));
+const SOCKET = `module.${MODULE_ID}`;
+
+/** GM helper: show a save (with its DC) in the turn row of the owning players' HUDs. */
+function requestSave(request = {}) {
+  game.socket?.emit(SOCKET, { type: "requestSave", request });
+  return hud?.requestSave(request) ?? false;
+}
+
+/** Keybindings must be registered during init. */
+export function registerHudKeybindings() {
+  game.keybindings.register(MODULE_ID, "actionHudBack", {
+    name: "ARCHUD.ActionHud.Keybinding.Back",
+    editable: [{ key: "Escape" }],
+    onDown: () => {
+      if (!hud?.rendered || hud.state.mid !== "composer") return false;
+      hud.closeComposer();
+      return true;
+    },
+    restricted: false,
+    precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY
+  });
+  for (let digit = 0; digit <= 9; digit++) {
+    game.keybindings.register(MODULE_ID, `actionHudCard${digit}`, {
+      name: "ARCHUD.ActionHud.Keybinding.Card", hint: "ARCHUD.ActionHud.Keybinding.CardHint",
+      editable: [{ key: `Digit${digit}` }],
+      onDown: () => Boolean(hud?.rendered && hud.useHotkey(digit)),
+      restricted: false,
+      precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY
+    });
+  }
+  game.keybindings.register(MODULE_ID, "toggleHud", {
+    name: "Turn ArcHUD on or off",
+    editable: [],
+    onDown: () => { setOn(!isOn()); return true; }
+  });
+}
+
+export function registerActionHud() {
+  hud ??= new ArcHud();
+  game.arcHud = { ...(game.arcHud ?? {}), hud, refresh, toggle: () => setOn(!isOn()), executeAction: executeHudAction, requestSave, controlledCombatActor, getCombatEconomy, resetIntel };
+  Hooks.once("ready", () => {
+    game.socket?.on(SOCKET, data => { if (data?.type === "requestSave") hud.requestSave(data.request ?? {}); });
+    if (game.combat) hud.showForCombat();
+  });
+  Hooks.on("createCombat", () => hud.showForCombat());
+  Hooks.on("deleteCombat", () => {
+    selectedTokenId = "";
+    if (game.combat) hud.showForCombat();
+    else hud.close();
+  });
+  Hooks.on("updateCombat", async (combat, changes) => {
+    const combatant = combat.combatant;
+    const turnChanged = ["turn", "round"].some(key => Object.hasOwn(changes ?? {}, key));
+    if (turnChanged) await endTurnToggles(combat);
+    if (combatant && turnChanged) {
+      const economy = getCombatEconomy(combatant.actor, combat);
+      const responsible = game.users.activeGM ? game.users.activeGM.id === game.user.id : combatant.actor?.isOwner;
+      if (economy && economy.key !== economyCycleKey(combat) && responsible) await resetCombatEconomy(combatant, combat);
+    }
+    if (!hud.rendered && game.combat) return hud.showForCombat();
+    refresh();
+  });
+  for (const hook of ["createCombatant", "updateCombatant", "deleteCombatant"]) Hooks.on(hook, () => refresh());
+  Hooks.on("targetToken", (user, token, targeted) => {
+    if (user?.id !== game.user?.id) return;
+    hud.state.targetTokens = localTargetTokens(user, token, targeted);
+    // The rail's Recall and Intel buttons depend on the target too.
+    refresh(["target", "main", "rail"]);
+  });
+  Hooks.on("canvasReady", () => {
+    hud.state.targetTokens = localTargetTokens(game.user);
+    refresh();
+  });
+  Hooks.on("controlToken", (token, controlled) => {
+    if (controlled && token?.actor) selectedTokenId = token.id;
+    // Live round 6 (Emily): a GM's click on a creature opens its Intel straight away, without targeting it. Not on that
+    // creature's own turn, when the GM is running it and wants its actions.
+    if (controlled && hud && intelOnClick(token)) hud.pendingIntel = token.id;
+    refresh();
+  });
+  Hooks.on("updateActor", actor => {
+    const parts = hudRefreshPartsForActor({
+      actorId: actor.id, hudActorId: hud?.actor?.id,
+      targetActorIds: (hud?.state?.targetTokens ?? []).map(token => token.actor?.id).filter(Boolean),
+      partyActorIds: (game.actors?.party?.members ?? []).map(entry => entry.id)
+    });
+    if (parts.length) refresh(parts);
+  });
+  // PF2e conditions and effects are items.
+  for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, () => refresh(HUD_PARTS));
+  Hooks.on("updateToken", () => refresh(["hero", "target", "main", "rail"]));
+  // A placed area (a v14 Template Region) that moves, changes or goes away changes who's in it.
+  for (const hook of ["createRegion", "updateRegion", "deleteRegion"]) Hooks.on(hook, () => { if (hud?.state?.composer?.area) refresh(["main", "target"]); });
+  Hooks.on("moveToken", async (token, movement, operation, user) => {
+    if (setting("trackMovement", true) && !operation?.isUndo) await recordHudMovement(token, movement, user);
+    refresh(["rail", "main"]);
+  });
+  Hooks.on("createChatMessage", message => {
+    // "Recharge Poison Breath" (PF2e's [[/gmr 1d4 #Recharge Poison Breath]]): start that ability's timer.
+    const flavor = String(message?.flavor ?? "");
+    // (the HUD's own recharge roll has set its timer already)
+    if (/^\s*recharge\s+/i.test(flavor) && message.isAuthor && message.rolls?.length && !message.flags?.[MODULE_ID]?.rechargeItem) {
+      const speaker = ChatMessage.getSpeakerActor?.(message.speaker) ?? game.actors?.get?.(message.speaker?.actor) ?? hud?.actor;
+      const used = who => ({ recent: who ? getHudUndoHistory(who).map(record => String(record.actionId ?? "")).filter(id => id.startsWith("item:")).map(id => id.slice(5)).reverse() : [] });
+      const actor = rechargeItemFor(speaker, flavor, used(speaker)) ? speaker : rechargeItemFor(hud?.actor, flavor, used(hud?.actor)) ? hud.actor : null;
+      const item = actor ? rechargeItemFor(actor, flavor, used(actor)) : null;
+      if (item && actor.isOwner) void setRecharge(actor, item.id, Number(message.rolls[0].total)).then(() => refresh(["main"]));
+    }
+    if (!hud?.rendered) return;
+    hud.noteChatMessage(message);
+    void hud.flyOutcome(message);
+    // A save against the area spell in the composer fills in its target card.
+    refresh(hud.state.composer?.area?.cast ? ["target", "rail", "main"] : ["target", "rail"]);
+  });
+  for (const hook of ["updateChatMessage", "deleteChatMessage"]) Hooks.on(hook, () => { if (hud?.rendered) refresh(["target"]); });
+  Hooks.on("clientSettingChanged", key => { if (key === "core.messageMode" && hud?.rendered) refresh(["rail"]); });
+  Hooks.on("updateSetting", document => {
+    if (String(document?.key ?? "").startsWith(`${MODULE_ID}.`)) refresh(["target", "main"]);
+  });
+  Hooks.on("updateUser", (user, changes) => {
+    const hotbarChanged = foundry.utils.hasProperty(changes, "hotbar") || Object.keys(changes ?? {}).some(key => key.startsWith("hotbar"));
+    if (user.id === game.user.id && hotbarChanged) refresh(["main", "rail"]);
+  });
+  window.addEventListener("resize", () => hud?.syncBounds());
+  watchSidebar(() => hud?.syncBounds());
+  return hud;
+}

@@ -1,0 +1,27 @@
+<div class="ah-artu">
+  {{#if art.rows}}
+  <div class="ah-artc deli">
+    <div class="ah-dlh">{{art.rows.title}}</div>
+    {{#each art.rows.rows}}<div class="ah-dl {{cls}}"><span>{{label}}</span><b>{{value}}</b></div>{{/each}}
+  </div>
+  {{else}}
+  <div class="ah-artc {{#if art.img}}hasimg{{/if}}" style="--ac: {{art.color}}">
+    {{#if art.img}}<img class="ah-aimg" src="{{art.img}}" alt="">{{else}}<i class="ah-flame {{art.icon}}"></i>{{/if}}
+    <span class="ah-scrim"></span>
+    {{#if art.loaded}}<span class="ah-aload {{#if art.loaded.empty}}empty{{/if}}" data-tooltip="{{localize 'ARCHUD.ActionHud.PF2e.LoadedNow'}}" data-tooltip-direction="UP">{{#if art.loaded.img}}<img src="{{art.loaded.img}}" alt="">{{else}}<i class="fa-solid fa-circle-dot"></i>{{/if}}{{art.loaded.text}}</span>{{/if}}
+    {{#if art.artline}}
+    <div class="pt-artline">{{#if art.artline.cost}}<span class="pt-cost">{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=art.artline.cost size=11}}</span>{{/if}}{{#each art.artline.traits}}<span class="pt-trait">{{this}}</span>{{/each}}</div>
+    {{#if art.small}}<div class="ah-big"><small>{{art.small}}</small></div>{{/if}}
+    {{else}}
+    <div class="ah-big">{{art.big}}{{#if art.small}}<small>{{art.small}}</small>{{/if}}</div>
+    {{/if}}
+    {{#if art.meter}}
+    <span class="ah-owfs" data-tooltip="{{art.meter.tooltip}}" data-tooltip-direction="UP"><em>{{localize "ARCHUD.ActionHud.Overwatch.Focus"}}</em><span class="ah-owtr"><i class="ck" style="left: {{art.meter.comfort}}%"></i><i class="mk" style="left: {{art.meter.marker}}%"></i></span><em>{{localize "ARCHUD.ActionHud.Overwatch.Spot"}}</em></span>
+    {{/if}}
+    {{#if art.nums}}
+    <div class="ah-nums"><span>{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=art.nums size=8}}</span>{{#if art.shots}}<span class="ah-tri">{{#each art.shots}}<svg class="ah-rx {{#unless on}}spent{{/unless}}" width="11" height="11" viewBox="0 0 14 14" aria-hidden="true"><path d="M5.4 2 1.8 5.6 5.4 9.2"/><path d="M2.2 5.6h6.1a3.7 3.7 0 0 1 0 7.4H6.2"/></svg>{{/each}}</span>{{/if}}</div>
+    {{/if}}
+  </div>
+  {{/if}}
+  {{!-- Dec 1 (Emily: "the quick footer can be removed"): no Quick / Attack / Detailed bar under the art. --}}
+</div>

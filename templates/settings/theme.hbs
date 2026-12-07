@@ -1,0 +1,93 @@
+{{!-- The Theme page (board Round 59 · A1, C7–C9, B4–B6): the preview, then every theme as cards in rows that fold, or the editor. --}}
+{{#*inline "acf-preview"}}
+<div class="acf-prev {{#if preview.dark}}dark{{/if}} {{#if preview.plain}}plain{{/if}}" style="{{preview.style}}" data-theme-preview>
+  <span class="pt"></span>
+  <span class="sd"><i></i><i></i><i></i></span>
+  <span class="md"><b data-preview-name>{{preview.name}}</b><span class="cds"><i></i><i></i><i></i><i></i><i></i></span><em>Aa</em></span>
+  <span class="tg"></span>
+  <span class="rl"><i></i><i></i><i></i><i></i></span>
+</div>
+{{/inline}}
+{{#*inline "acf-card"}}
+<div class="acf-card {{#if on}}on{{/if}}" data-theme-card data-theme="{{id}}" data-name="{{name}}" data-preview="{{preview}}" data-dark="{{#if dark}}1{{else}}0{{/if}}">
+  <button type="button" class="pick" data-action="themeUse" aria-pressed="{{#if on}}true{{else}}false{{/if}}" aria-label="{{name}}">
+    <span class="th {{#if dark}}dark{{/if}}" style="--m: {{main}}; --s: {{strip}}; --t: {{trim}}"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></span>
+    <b>{{name}}</b>{{#if sub}}<small>{{sub}}</small>{{/if}}
+  </button>
+  {{#if mine}}<button type="button" class="ed" data-action="themeEdit" data-tooltip="{{localize 'ARCHUD.Settings.Theme.Edit'}}">{{localize "ARCHUD.Settings.Theme.Edit"}}</button>
+  {{else}}<button type="button" class="star {{#if star}}on{{/if}}" data-action="themeStar" aria-pressed="{{#if star}}true{{else}}false{{/if}}" aria-label="{{localize 'ARCHUD.Settings.Theme.Star'}}" data-tooltip="{{#if star}}{{localize 'ARCHUD.Settings.Theme.Unstar'}}{{else}}{{localize 'ARCHUD.Settings.Theme.Star'}}{{/if}}"><i class="fa-{{#if star}}solid{{else}}regular{{/if}} fa-star"></i></button>{{/if}}
+  <button type="button" class="dots" data-action="themeMenu" data-group="{{group}}" aria-label="{{localize 'ARCHUD.Settings.Theme.More'}}" aria-expanded="{{#if menu}}true{{else}}false{{/if}}"><i class="fa-solid fa-ellipsis"></i></button>
+  {{#if menu}}
+  <div class="acf-cmenu" data-card-menu role="menu">
+    <button type="button" role="menuitem" data-action="themeUse">{{localize "ARCHUD.Settings.Theme.Use"}}</button>
+    {{#if mine}}<button type="button" role="menuitem" data-action="themeEdit">{{localize "ARCHUD.Settings.Theme.Edit"}}</button>
+    {{else}}<button type="button" role="menuitem" data-action="themeStar">{{#if star}}{{localize "ARCHUD.Settings.Theme.Unstar"}}{{else}}{{localize "ARCHUD.Settings.Theme.Star"}}{{/if}}</button>{{/if}}
+    <button type="button" role="menuitem" data-action="themeDup">{{localize "ARCHUD.Settings.Theme.Duplicate"}}</button>
+    <button type="button" role="menuitem" data-action="themeExport">{{localize "ARCHUD.Settings.Theme.Export"}}</button>
+    {{#if mine}}<button type="button" role="menuitem" class="del" data-action="themeDelete">{{localize "ARCHUD.Settings.Theme.Delete"}}</button>{{/if}}
+  </div>
+  {{/if}}
+</div>
+{{/inline}}
+{{#with theme}}
+{{#if editor}}
+<div class="acf-edhead" data-theme="mine:{{editor.id}}">
+  <button type="button" class="acf-back" data-action="themeBack"><i class="fa-solid fa-chevron-left"></i>{{localize "ARCHUD.Settings.Theme.Themes"}}</button>
+  <input type="text" class="acf-name" value="{{editor.name}}" maxlength="40" data-theme-name aria-label="{{localize 'ARCHUD.Settings.Theme.Name'}}">
+  <span class="sp"></span>
+  <button type="button" class="acf-btn ghost" data-action="themeDup">{{localize "ARCHUD.Settings.Theme.Duplicate"}}</button>
+  <button type="button" class="acf-btn ghost" data-action="themeExport">{{localize "ARCHUD.Settings.Theme.Export"}}</button>
+  <button type="button" class="acf-btn ghost del" data-action="themeDelete">{{localize "ARCHUD.Settings.Theme.Delete"}}</button>
+</div>
+{{> acf-preview}}
+<div class="acf-ed">
+  <div class="acf-parts">
+    {{#each editor.colours}}
+    <div class="acf-part {{#if on}}on{{/if}}" data-part-row="{{key}}" data-tooltip="{{tip}}" data-tooltip-direction="LEFT">
+      <span class="nm">{{label}}</span>
+      {{#if set}}{{#if optional}}<button type="button" class="clr" data-action="themePartClear" data-part="{{key}}" aria-label="{{localize 'ARCHUD.Settings.Theme.UseDefault'}}" data-tooltip="{{localize 'ARCHUD.Settings.Theme.UseDefault'}}"><i class="fa-solid fa-rotate-left"></i></button>{{/if}}{{else}}{{#if optional}}<small>{{localize "ARCHUD.Settings.Theme.Default"}}</small>{{/if}}{{/if}}
+      <input type="color" value="{{value}}" data-part="{{key}}" aria-label="{{label}}">
+      <input type="text" class="hex" value="{{value}}" maxlength="7" spellcheck="false" data-part-hex="{{key}}" aria-label="{{label}}">
+    </div>
+    {{/each}}
+    <div class="acf-part" data-tooltip="{{localize 'ARCHUD.Settings.Theme.PartTip.panel'}}" data-tooltip-direction="LEFT">
+      <span class="nm">{{localize "ARCHUD.Settings.Theme.Part.panel"}}</span>
+      <span class="asm-seg">{{#each editor.panels}}<button type="button" class="{{#if on}}on{{/if}}" data-action="themePanel" data-value="{{value}}" aria-pressed="{{#if on}}true{{else}}false{{/if}}">{{label}}</button>{{/each}}</span>
+    </div>
+    {{#each editor.fonts}}
+    <div class="acf-part" data-tooltip="{{tip}}" data-tooltip-direction="LEFT">
+      <span class="nm">{{label}}</span>
+      <select class="asm-sel" data-font="{{key}}" aria-label="{{label}}">{{#each options}}<option value="{{value}}" {{#if on}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+    </div>
+    {{/each}}
+  </div>
+  <div class="acf-swatches">
+    <h5>{{localize "ARCHUD.Settings.Theme.FromClasses"}} · <span data-part-label>{{editor.partLabel}}</span></h5>
+    <div class="sw">{{#each editor.classes}}<button type="button" data-action="themeSwatch" data-value="{{value}}" style="background: {{value}}" aria-label="{{name}}" data-tooltip="{{name}}"></button>{{/each}}</div>
+  </div>
+</div>
+{{else}}
+{{> acf-preview}}
+<div class="acf-tools">
+  <label class="acf-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" value="{{query}}" placeholder="{{localize 'ARCHUD.Settings.Theme.Search'}}" data-theme-search aria-label="{{localize 'ARCHUD.Settings.Theme.Search'}}"></label>
+  <label class="acf-sort"><span>{{localize "ARCHUD.Settings.Theme.SortBy"}}</span><select class="asm-sel" data-theme-sort>{{#each sorts}}<option value="{{value}}" {{#if on}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+  {{#unless searching}}<button type="button" class="acf-link" data-action="themeRowsAll" data-open="{{#if allOpen}}0{{else}}1{{/if}}">{{#if allOpen}}{{localize "ARCHUD.Settings.Theme.CollapseAll"}}{{else}}{{localize "ARCHUD.Settings.Theme.ExpandAll"}}{{/if}}</button>{{/unless}}
+  <span class="sp"></span>
+  <button type="button" class="acf-btn ghost" data-action="themeImport"><i class="fa-solid fa-file-import"></i>{{localize "ARCHUD.Settings.Theme.Import"}}</button>
+</div>
+{{#if searching}}<h5 class="acf-found">{{localize "ARCHUD.Settings.Theme.Found" count=found}}</h5>{{/if}}
+<div class="acf-groups" data-theme-groups>
+  {{#each groups}}
+  <div class="acf-group {{#if open}}open{{else}}shut{{/if}}">
+    <button type="button" class="acf-gh" data-action="themeRow" data-group="{{id}}" aria-expanded="{{#if open}}true{{else}}false{{/if}}">
+      <i class="fa-solid fa-caret-{{#if open}}down{{else}}right{{/if}}"></i><span>{{label}}</span><em>{{count}}</em>
+      {{#unless open}}<span class="sws">{{#each items}}<i style="--m: {{main}}; --s: {{strip}}" data-tooltip="{{name}}"></i>{{/each}}</span>{{/unless}}
+    </button>
+    {{#if open}}<div class="acf-cards">{{#each items}}{{> acf-card}}{{/each}}{{#if foryou}}<button type="button" class="acf-card new" data-action="themeNew"><i class="fa-solid fa-plus"></i><b>{{localize "ARCHUD.Settings.Theme.New"}}</b></button>{{/if}}</div>{{/if}}
+  </div>
+  {{else}}
+  <p class="acf-none">{{localize "ARCHUD.Settings.Theme.None"}}</p>
+  {{/each}}
+</div>
+{{/if}}
+{{/with}}

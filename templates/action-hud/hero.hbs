@@ -1,0 +1,59 @@
+<section class="ah-col ah-hero {{#if motion.roster}}m-roster{{/if}}">
+  {{!-- Dec 3 (Emily: "have the initiative and MAP penalty where party currently is"; board Round 36 · 1): the tab over the
+  stats shows the initiative, the place in the turn order and the MAP. The party opens in the middle (Party in the turn bar). --}}
+  {{#if turnTab}}
+  {{!-- Dec 3 (Emily: "2 line works better for map" / "I dont like the tracks or the 2nd of 5"; board Round 38 · B): your turn
+  (or how many turns until it) over the initiative, and MAP as label over value. --}}
+  <div class="ah-phandle pt-ttab {{#if turnTab.yours}}yours{{else}}waiting{{/if}}" data-tooltip="{{turnTab.tip}}" data-tooltip-direction="UP">
+    <span class="grow"><span class="turn">{{#if turnTab.yours}}<i class="fa-solid fa-play"></i>{{localize "ARCHUD.ActionHud.TurnTab.YourTurn"}}{{else if (eq turnTab.until 1)}}<i class="fa-solid fa-hourglass-half"></i>{{localize "ARCHUD.ActionHud.TurnTab.UpNext"}}{{else if turnTab.until}}<i class="fa-solid fa-hourglass-half"></i>{{localize "ARCHUD.ActionHud.TurnTab.UpIn" count=turnTab.until}}{{else}}<i class="fa-solid fa-hourglass-half"></i>{{localize "ARCHUD.ActionHud.TurnTab.Waiting"}}{{/if}}</span><span class="v"><span class="k">{{localize "ARCHUD.ActionHud.TurnTab.Initiative"}}</span><b>{{turnTab.initiative}}</b></span></span>
+    <span><span class="k">{{localize "ARCHUD.ActionHud.TurnTab.Map"}}</span><span class="v"><b class="map {{#if turnTab.mapOff}}off{{/if}}">{{#if turnTab.map}}{{turnTab.map}}{{else}}—{{/if}}</b></span></span>
+  </div>
+  {{/if}}
+  <div class="ah-art{{#if hero.down}} down{{/if}}">
+    <img src="{{hero.art}}" alt="">
+    {{!-- Dec 1 (Emily: "move the hero points to the pc portrait", then picked Round 18 A): Hero Points as bare pips on the
+    portrait's top-left; the conditions keep the top-right. --}}
+    {{#if hero.heroPips}}<div class="pt-heropts" data-tooltip="{{localize 'ARCHUD.ActionHud.Pools.ResolveTip'}}" data-tooltip-direction="RIGHT"><span class="ah-rpips hero">{{#each hero.heroPips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span></div>{{/if}}
+    <div class="ah-cics">{{#each hero.conditions}}<button type="button" class="ah-ci" data-action="openConditions" data-subject="self" data-condition-id="{{id}}" aria-label="{{name}}"><img src="{{img}}" alt="">{{#if stacks}}<b>{{stacks}}</b>{{/if}}</button>{{/each}}</div>
+    <div class="ah-plate"><strong {{#if hero.nameLong}}class="long"{{/if}}>{{hero.name}}</strong>{{#if hero.subtitle}}<span>{{hero.subtitle}}</span>{{/if}}</div>
+  </div>
+  <div class="ah-side">
+    {{!-- Round 16 B (Emily: "B feels the best - I think we can get rid of the AC shield Icon"): HP and Shield as icons, AC as a
+    plain number beside the bars. --}}
+    <div class="pt-vit">
+      <div class="pt-vrows">
+        {{> "modules/archud-pf2e/templates/action-hud/partials/gauges.hbs" layers=hero.gauges.layers pools=hero.gauges.pools resolve=hero.gauges.resolve clickable=true subject="self" icons=true}}
+        {{!-- Emily's sidebar board (Round 17): Focus Points under the bars, the name at the left and the pips at the right. --}}
+        {{#if hero.focusPips}}<div class="pt-focus"><span class="lbl">{{localize "ARCHUD.ActionHud.PF2e.FocusPoints"}}</span><span class="ah-rpips focus">{{#each hero.focusPips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span></div>{{/if}}
+      </div>
+      <div class="pt-ac" data-tooltip="{{localize 'PF2E.ArmorClassLabel'}}" data-tooltip-direction="UP"><b>{{hero.defenses.ac}}</b><span>{{localize "ARCHUD.ActionHud.PF2e.Saves.ac"}}</span></div>
+    </div>
+    {{#if hero.dying}}
+    {{!-- Round 53 · 2 (Emily, Dec 4: "I like 2 the best - switch there hero points and the recovery and show wounded circles as
+    well since that is what the character sheet does"): while dying, dying and wounded as the sheet's circles (dying's last one is
+    death), Heroic Recovery first, then the recovery check; after the check, its result. --}}
+    {{#with hero.dying}}
+    <div class="pt-dying">
+      <div class="pt-dyrow" data-tooltip="{{dyingTip}}" data-tooltip-direction="UP"><span class="lbl">{{localize "ARCHUD.ActionHud.Dying.Dying"}}</span><span class="pt-dpips dy">{{#each pips}}<i class="{{#if on}}on{{/if}} {{#if was}}was{{/if}} {{#if death}}death{{/if}}">{{#if death}}<i class="fa-solid fa-skull"></i>{{/if}}</i>{{/each}}</span></div>
+      <div class="pt-dyrow" data-tooltip="{{woundedTip}}" data-tooltip-direction="UP"><span class="lbl">{{localize "ARCHUD.ActionHud.Dying.Wounded"}}</span><span class="pt-dpips wd">{{#each wounded}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span></div>
+      <div class="pt-dyact">
+        {{#if heroic}}<button type="button" class="pt-dyhero" data-action="heroicRecovery" aria-label="{{localize 'ARCHUD.ActionHud.Dying.Heroic'}}" data-tooltip="{{heroic.tip}}" data-tooltip-direction="UP"><i class="fa-solid fa-circle-h"></i></button>{{/if}}
+        {{#if result}}<span class="pt-dyres {{result.tone}}"><span><b>{{result.degree}}</b> {{result.total}} · {{localize "ARCHUD.ActionHud.PF2e.DC" dc=result.dc}}</span><em>{{result.change}}</em></span>
+        {{else if recover}}<button type="button" class="pt-dygo" data-action="rollRecovery" {{#if recover.disabled}}disabled{{/if}} data-tooltip="{{recover.tip}}" data-tooltip-direction="UP"><i class="fa-solid fa-dice-d20"></i>{{localize "ARCHUD.ActionHud.Dying.Recovery"}} <small>{{localize "ARCHUD.ActionHud.PF2e.DC" dc=recover.dc}}</small></button>
+        {{else if dead}}<span class="pt-dyres bad"><span><b>{{localize "ARCHUD.ActionHud.Dying.Dead"}}</b></span></span>{{/if}}
+      </div>
+    </div>
+    {{/with}}
+    {{else}}
+    {{#with hero.defenses}}
+    {{!-- Round 16 B, as Emily arranged it on the board (Round 17): two rows of three — the name, then the die and the number. --}}
+    <div class="pt-rolls">
+      {{#each saves}}<div class="pt-rc"><span class="lbl">{{label}}</span><span class="pt-cv"><button type="button" class="pt-roll" data-action="rollSave" data-save="{{key}}" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.RollSave' save=label}}" data-tooltip="{{localize 'ARCHUD.ActionHud.PF2e.RollSave' save=label}}" data-tooltip-direction="UP"><i class="fa-solid fa-dice-d20"></i></button><b>{{value}}</b></span></div>{{/each}}
+      {{#if perception}}<div class="pt-rc"><span class="lbl">{{localize "ARCHUD.ActionHud.PF2e.Perception"}}</span><span class="pt-cv"><button type="button" class="pt-roll" data-action="rollPerception" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.RollPerception'}}" data-tooltip="{{localize 'ARCHUD.ActionHud.PF2e.RollPerception'}}" data-tooltip-direction="UP"><i class="fa-solid fa-dice-d20"></i></button><b>{{perception}}</b></span></div>{{/if}}
+      {{#if classDC}}<div class="pt-rc"><span class="lbl">{{localize "ARCHUD.ActionHud.PF2e.ClassDC"}}</span><span class="pt-cv"><button type="button" class="pt-roll" data-action="rollClassDC" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.RollClassDC'}}" data-tooltip="{{localize 'ARCHUD.ActionHud.PF2e.RollClassDC'}}" data-tooltip-direction="UP"><i class="fa-solid fa-dice-d20"></i></button><b>{{classDC}}</b></span></div>{{/if}}
+      {{#if spell}}<div class="pt-rc"><span class="lbl">{{localize "ARCHUD.ActionHud.PF2e.SpellDC"}}</span><span class="pt-cv"><button type="button" class="pt-roll" data-action="rollSpellCheck" data-entry-id="{{spell.entryId}}" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.RollSpellCheck' mod=spell.mod}}" data-tooltip="{{localize 'ARCHUD.ActionHud.PF2e.RollSpellCheck' mod=spell.mod}}" data-tooltip-direction="UP"><i class="fa-solid fa-dice-d20"></i></button><b>{{spell.dc}}</b></span></div>{{/if}}
+    </div>
+    {{/with}}
+    {{/if}}
+  </div>
+</section>

@@ -1,0 +1,13 @@
+{{!-- A macro step's own choices in edit mode (Dec 7, board Round 61 frames 3–4): the rows its composer has. --}}
+<div class="ah-ascr pt-mrows">
+  {{#if step.levelRow}}
+  <div class="ah-lv level">
+    <span class="ah-k2">{{step.levelRow.caption}}</span>
+    <span class="ah-levels" style="grid-template-columns: repeat({{step.levelRow.levels.length}}, minmax(0, 1fr))">{{#each step.levelRow.levels}}<button type="button" class="ah-tn {{#if active}}cur{{/if}} {{#if disabled}}lock{{/if}}" data-action="setLevel" data-level="{{value}}" {{#if disabled}}data-disabled="1"{{/if}}>{{value}}</button>{{/each}}</span>
+  </div>
+  {{/if}}
+  {{#if step.variantCards.length}}
+  <div class="ah-vcards">{{#each step.variantCards}}<button type="button" class="ah-vcard {{#if active}}on{{/if}}" data-action="pickGlyph" data-key="overlay" data-value="{{value}}" {{#if actions}}data-actions="{{actions}}"{{/if}}><span class="ah-vch"><strong>{{name}}</strong>{{#if cost}}{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=cost size=10}}{{/if}}</span>{{#if text}}<span class="ah-vct">{{text}}</span>{{/if}}</button>{{/each}}</div>
+  {{/if}}
+  {{#if step.groups.length}}{{> "modules/archud-pf2e/templates/action-hud/partials/glyphs.hbs" groups=step.groups}}{{/if}}
+</div>
