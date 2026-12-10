@@ -39,11 +39,10 @@
     }
   ],
   "socket": true,
-  "url": "",
+  "url": "https://github.com/Emilithe-tech/archud-pf2e",
   "manifest": "",
   "license": "LICENSE",
   "readme": "",
   "bugs": "",
-  "changelog": "",
-  "protected": true
+  "changelog": ""
 }
