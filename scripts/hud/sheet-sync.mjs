@@ -9,13 +9,34 @@ import { normalizeCost } from "./discovery.mjs";
 import { combatantForActor, economyAfter, getCombatEconomy } from "./economy.mjs";
 import { actionUndoRecord, appendUndoChanges } from "./undo.mjs";
 import { spellCost } from "./spells.mjs";
+import { WINDOW_ID } from "./windows.mjs";
 
 let acting = 0;
+
+/** This window. The same user can have Foundry open twice (Dec 10 testing: each window counted the other's rolls). */
+const SESSION = WINDOW_ID;
 
 /** Run something the HUD counts itself; chat messages it makes meanwhile aren't counted again. */
 export async function asHud(work) {
   acting += 1;
   try { return await work(); } finally { setTimeout(() => { acting = Math.max(0, acting - 1); }, 400); }
+}
+
+/**
+ * Before a message is made (preCreate runs only in the window making it): note which window made it, and whether the HUD
+ * did. That holds however late the message arrives, where the 400 ms after asHud only covers a quick server.
+ */
+export function markMessage(message, session = SESSION) {
+  const from = { session, hud: acting > 0 };
+  try { message?.updateSource?.({ flags: { [MODULE_ID]: { from } } }); } catch { /* a message that can't take flags isn't counted */ }
+  return from;
+}
+
+/** Whether this window counts the message: one it made, not through the HUD. A message without the mark: its author's. */
+export function countsHere(message, { session = SESSION, user = globalThis.game?.user } = {}) {
+  const from = message?.flags?.[MODULE_ID]?.from;
+  if (from?.session) return from.session === session && !from.hud;
+  return Boolean(user?.id) && message?.author?.id === user.id;
 }
 
 const optionsOf = message => new Set(message?.flags?.pf2e?.context?.options ?? []);
@@ -28,6 +49,8 @@ export function messageCost(message, { item = message?.item ?? null, pf2eActions
   const options = optionsOf(message);
   if (context?.type === "attack-roll") {
     if (flags.origin?.type === "spell" || options.has("item:type:spell")) return null; // paid for when it was cast
+    // A bare spell attack roll (the hero's Spell attack, no spell): not a Strike (testing, Dec 10: it cost an action).
+    if ((context.domains ?? []).includes("spell-attack-roll") || options.has("check:statistic:base:base-spellcasting")) return null;
     return { cost: { type: "action", actions: 1 }, attack: true };
   }
   if (context && ["skill-check", "perception-check", "check"].includes(context.type)) {
@@ -76,9 +99,10 @@ export function outsideRecord(actor, message, spent, economy) {
 }
 
 export function registerSheetSync() {
+  Hooks.on("preCreateChatMessage", message => { markMessage(message); });
   Hooks.on("createChatMessage", async message => {
     if (acting > 0 || !setting("countOutsideRolls", true)) return;
-    if (message.author?.id !== game.user?.id) return; // the client that rolled counts it, once
+    if (!countsHere(message)) return; // the window that rolled counts it, once
     const actor = message.actor ?? null;
     const combat = game.combat;
     const combatant = actor ? combatantForActor(actor, combat) : null;

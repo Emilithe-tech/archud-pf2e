@@ -6,9 +6,11 @@ import { registerIntelHooks } from "./hud/intel-hooks.mjs";
 import { registerDyingAutomation } from "./hud/dying.mjs";
 import { applyPower, registerPower } from "./hud/power.mjs";
 import { WINDOW_PARTIALS, WINDOW_TEMPLATE, closeConfig, openConfig, refreshConfig, registerConfigMenu } from "./hud/config.mjs";
+import { ORDER_TEMPLATE } from "./hud/order-window.mjs";
 import { migrateTheme } from "./hud/themes.mjs";
 import { runSteps } from "./hud/macro.mjs";
 import { registerSheetSync } from "./hud/sheet-sync.mjs";
+import { registerWindows } from "./hud/windows.mjs";
 import { registerSettings } from "./settings.mjs";
 
 /**
@@ -54,8 +56,10 @@ Hooks.once("init", async () => {
   Object.assign(game.arcHud, { applyPower, openSettings: openConfig, closeSettings: closeConfig, openConfig, refreshConfig, runSteps });
   // the settings window (board Rounds 55–59): a button in Foundry's Configure Settings too
   registerConfigMenu();
-  await foundry.applications.handlebars.loadTemplates([...PART_TEMPLATES, ...PARTIALS, EXPLORE_TEMPLATE, WINDOW_TEMPLATE, ...WINDOW_PARTIALS]);
+  await foundry.applications.handlebars.loadTemplates([...PART_TEMPLATES, ...PARTIALS, EXPLORE_TEMPLATE, WINDOW_TEMPLATE, ...WINDOW_PARTIALS, ORDER_TEMPLATE]);
 });
 
 // the old "HUD style" setting becomes the theme in use, once (custom colours become a theme of your own named Custom)
 Hooks.once("ready", () => { if (game.system?.id === "pf2e") migrateTheme().catch(error => console.warn(`${MODULE_ID} | theme`, error)); });
+// the same user in more than one window: one of them runs the one-client automations (Dec 10 testing)
+Hooks.once("ready", () => { if (game.system?.id === "pf2e") registerWindows(); });

@@ -54,7 +54,7 @@ export function initiativeContext(actor, state = {}) {
     canRoll: needsRoll && Boolean(combatant.isOwner || user?.isGM),
     formula: chosen.mod === null ? `1d20 · ${chosen.label}` : `1d20 ${signed(chosen.mod)} · ${chosen.label}`,
     prompt: L(combat.started ? "Late" : "Prompt"),
-    phase: needsRoll || !place ? "" : F("Phase", { number: place, range: order.length }),
+    phase: needsRoll || !place ? "" : F("Place", { number: place, range: order.length }),
     status: others ? F("WaitingFor", { count: others }) : L(combat.started ? "Joining" : "AllIn"),
     npcs,
     npcLabel: npcs ? F("RollNpcs", { count: npcs }) : ""

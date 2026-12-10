@@ -2,36 +2,54 @@
  * HUD themes. A theme is one of: Sheet (PF2e's character sheet: crimson sidebars, parchment, blue tab strip), Dark (the original
  * Veilrunner HUD), My class (the sheet tinted with the character's class colours), one theme per PF2e class, or one of the
  * player's own. A theme sets seven parts (board Round 57, Dec 6): Main (--pf-red: sidebars and headers), Strip (--pf-blue: the tab
- * strip), Trim (--pf-gold: gold lines and labels), Panel (the middle: parchment or plain), Text (--ah-ink on the dark parts), and
- * the display and body fonts. The stylesheet works out every other shade from them.
+ * strip), Trim (--pf-gold: gold lines and labels; Border in the editor), Panel (the middle: parchment or plain), Text (--ah-ink on the
+ * dark parts), and the display and body fonts (since Dec 9 the text settings below). The stylesheet works out every other shade from them.
  *
- * Picking (Rounds 57–59, Emily: "select from every available theme", "they need sorted better than mine - built in - classes",
- * "lets start with 1 have the rows be collapsable"): For you first (the theme in use, My class, your own, starred), then every theme
- * by its main colour's family; Sort can also give Name, Recent or Source. Search reads names and colour words.
+ * Picking (board Round 62, Dec 9, Emily: "The themes should not be grouped", then "like 3 but there will be breaks … Class Themes
+ * (something for other color themes we make) and custom", "Order 3"): one A–Z list with three breaks, Custom first (your own and
+ * imported, left out while there are none), then ArcVeil Themes (My class first, then Sheet and Dark), then Class Themes. No sorting
+ * and nothing folds. Search reads names and colour words; a break with nothing found is left out.
+ *
+ * One colour at a time (board Round 62, Dec 9, layout B; Emily: "split and rename the categories", "a user should be able to color
+ * each tab however they want", "2 columns at most", "B is better"), sorted by the colour a part uses (D, Dec 9: "D is more what I was
+ * thinking", "I would change trim - Border"): your own themes set their colours one by one, in five categories (THEME_CATEGORIES).
+ * Text first; then Main, Footer and Border, each the theme's own colour with every part that uses it below it (Main: Right side, Turn
+ * tab, Selected tab, End Turn, Highlights; Footer: Movement, Tabs and each of the 11, Buttons and each of the 8; Border: Actions,
+ * Reactions, Portrait frames); then Cards (Panel and each kind). A colour that isn't set follows its category's colour (or keeps
+ * ArcHUD's own), so a theme looks as it did until a colour is set. A tab with its own colour keeps it when it's the selected tab, lit.
+ *
+ * Text (Dec 9: "Text first (there doesnt need to be a separate font. we can have font size and styling here)", "A user should be able
+ * to customize it as an all text or individually", "it should open as a drop down", "mix the bold/italic in with font"): Size, Font
+ * (with Bold and Italic) and Color, each for all text at once or one kind at a time. Size and Font go by the kind of text, told apart
+ * by its face (TEXT_KINDS: Titles and names, Labels, Numbers, Text, Rules text; the stylesheet routes every font through
+ * --arc-t{f,z,w,i}-<kind>, see gen/type_css.py); Color goes by where the text sits (Side text, Labels, Portrait names, Footer text), so
+ * a colour stays readable on its own ground. A kind follows the all-text value until it has its own.
  */
 import { MODULE_ID, setting } from "./constants.mjs";
 
 export const HUD_STYLES = Object.freeze(["sheet", "class", "custom", "dark"]);
 
-/** [main, strip] for each PF2e class: the main colour tints sidebars and headers, the strip colour the tab bar. */
+/** [main, strip] for each PF2e class: the main colour tints sidebars and headers, the strip colour the tab bar.
+ *  Mains that were too light for the HUD's cream text are deeper (Dec 10 readability check, Emily: "the deeper is better"): each
+ *  darkened just enough for 7:1 against the text. Champion, Cleric, Exemplar and Monk changed most. */
 export const CLASS_COLORS = Object.freeze({
-  alchemist: ["#2f5d23", "#4f3412"], animist: ["#4f5a2a", "#24364a"], barbarian: ["#7d1f0d", "#3b2a1a"], bard: ["#5e1a56", "#1f2a5e"],
-  champion: ["#8a6a1e", "#1f2f5e"], cleric: ["#8c6d1f", "#33245e"], commander: ["#263a5c", "#5e1a1a"], druid: ["#2f5a2a", "#4a3a1a"],
-  exemplar: ["#9a7a1e", "#26265e"], fighter: ["#6e1414", "#2a3440"], guardian: ["#4a5260", "#5e1a1a"], gunslinger: ["#6a4a1e", "#262626"],
-  inventor: ["#7a3e12", "#1f3a4a"], investigator: ["#5a3e24", "#1f2a3a"], kineticist: ["#1d5c5c", "#7a3a12"], magus: ["#352570", "#5e1a1a"],
-  monk: ["#a3561a", "#2a3a2a"], oracle: ["#3c2470", "#1f2a5e"], psychic: ["#6e2462", "#24245e"], ranger: ["#2a4f24", "#3a2a1a"],
-  rogue: ["#2e333b", "#5e1a1a"], sorcerer: ["#5e1442", "#2a1f5e"], summoner: ["#1a536a", "#3a1f5e"], swashbuckler: ["#8c1a26", "#1f2a5e"],
+  alchemist: ["#2c5621", "#4f3412"], animist: ["#475126", "#24364a"], barbarian: ["#7d1f0d", "#3b2a1a"], bard: ["#5e1a56", "#1f2a5e"],
+  champion: ["#5f4915", "#1f2f5e"], cleric: ["#5f4a15", "#33245e"], commander: ["#263a5c", "#5e1a1a"], druid: ["#2d5628", "#4a3a1a"],
+  exemplar: ["#5e4a12", "#26265e"], fighter: ["#6e1414", "#2a3440"], guardian: ["#464d5a", "#5e1a1a"], gunslinger: ["#66471d", "#262626"],
+  inventor: ["#783d12", "#1f3a4a"], investigator: ["#5a3e24", "#1f2a3a"], kineticist: ["#1b5555", "#7a3a12"], magus: ["#352570", "#5e1a1a"],
+  monk: ["#753e13", "#2a3a2a"], oracle: ["#3c2470", "#1f2a5e"], psychic: ["#6e2462", "#24245e"], ranger: ["#2a4f24", "#3a2a1a"],
+  rogue: ["#2e333b", "#5e1a1a"], sorcerer: ["#5e1442", "#2a1f5e"], summoner: ["#1a5269", "#3a1f5e"], swashbuckler: ["#8c1a26", "#1f2a5e"],
   thaumaturge: ["#43345f", "#3a2a1a"], witch: ["#34253f", "#2a4a2a"], wizard: ["#1f3878", "#5e1a1a"]
 });
 
 /** PF2e's own look, for drawing Sheet and for filling the parts a theme leaves empty. */
 export const SHEET_PARTS = Object.freeze({ main: "#5e0000", strip: "#171f69", trim: "#e9d7a1", text: "#f3e9d2", panel: "parchment", display: "", body: "" });
 /** Dark (Dec 7: "the dark mode" had "noticable immediate issues"): the sheet's styles with charcoal sidebars and strip, muted gold
- *  trim and a dark middle panel, so every part of the HUD is drawn by the same rules as the other themes. */
-const DARK_PARTS = Object.freeze({ main: "#2a2630", strip: "#1d1b22", trim: "#c9a24a", text: "#eee3d1", panel: "dark", display: "", body: "" });
+ *  trim and a dark middle panel, so every part of the HUD is drawn by the same rules as the other themes. The trim is a little
+ *  brighter than at first (#c9a24a): the dimmed labels on the dark sidebars read at 4.5:1 (testing, Dec 10). */
+const DARK_PARTS = Object.freeze({ main: "#2a2630", strip: "#1d1b22", trim: "#d1aa52", text: "#eee3d1", panel: "dark", display: "", body: "" });
 export const PANELS = Object.freeze(["parchment", "plain", "dark"]);
 export const FAMILIES = Object.freeze(["red", "brown", "gold", "green", "blue", "purple", "grey"]);
-export const SORTS = Object.freeze(["colour", "name", "recent", "source"]);
 /** Colour words search understands, per family. */
 const FAMILY_WORDS = {
   red: ["red", "reds", "crimson", "maroon", "scarlet"], brown: ["brown", "browns", "orange", "bronze", "copper", "rust"],
@@ -41,6 +59,120 @@ const FAMILY_WORDS = {
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const hex = value => (HEX.test(String(value ?? "")) ? String(value).toLowerCase() : "");
+
+/* ---------- a theme's colours, one by one ---------- */
+
+/** The footer's tabs and buttons, as the HUD has them (data-tab, and the buttons' own names). */
+export const TABS = Object.freeze(["all", "favorites", "saved", "basic", "strikes", "spells", "feats", "skills", "proficiencies", "items", "macros"]);
+export const BUTTONS = Object.freeze(["held", "plan", "history", "target", "chat", "recall", "scan", "minimize"]);
+/** Card colors: each kind's own colour on the sheet (the stylesheet's --ah-k-*). */
+export const CARD_KINDS = Object.freeze({ strike: "#7a120c", action: "#4a4440", reaction: "#002664", spell: "#3c005e", skill: "#2f6a4c", item: "#786452" });
+/** Every colour a theme of your own can set besides Main, Strip, Trim and Text. */
+export const ELEMENT_KEYS = Object.freeze([
+  "right", "turn", "hl", "end", ...Object.keys(CARD_KINDS).map(kind => `card-${kind}`),
+  "act", "rx", "move", "tabon", "tabs", ...TABS.map(tab => `tab-${tab}`), "btn", ...BUTTONS.map(button => `btn-${button}`),
+  "frame", "labels", "ftext", "names"
+]);
+/** Text colours, by where the text sits: Side text (the theme's Text), Labels, Portrait names, Footer text. */
+export const TEXT_COLOURS = Object.freeze(["text", "labels", "names", "ftext"]);
+/**
+ * Where each setting sits in the editor (D, Dec 9). A category with a lead starts with that colour, and every part below uses it until
+ * it has its own. Rows are colour keys, "panel", a group that opens to its own rows (its lead sets them all), or one of Text's three:
+ * Size, Font (with Bold and Italic) and Color, each opening to every kind.
+ */
+export const THEME_CATEGORIES = Object.freeze([
+  { id: "text", rows: [{ prop: "size" }, { prop: "font" }, { prop: "color", lead: "tall", items: TEXT_COLOURS }] },
+  { id: "main", lead: "left", rows: ["right", "turn", "tabon", "end", "hl"] },
+  { id: "footer", lead: "foot", rows: ["move", { group: "tabs", lead: "tabs", items: TABS.map(tab => `tab-${tab}`) },
+    { group: "btn", lead: "btn", items: BUTTONS.map(button => `btn-${button}`) }] },
+  { id: "border", lead: "trim", rows: ["act", "rx", "frame"] },
+  { id: "cards", rows: ["panel", ...Object.keys(CARD_KINDS).map(kind => `card-${kind}`)] }
+]);
+/** The four colours a theme always had, by their new names. */
+export const BASE_KEYS = Object.freeze({ left: "main", foot: "strip", trim: "trim", text: "text" });
+/** What a colour follows while it isn't set (a key of elementValues), or its own fixed default. */
+const FOLLOWS = {
+  right: "left", turn: "left", hl: "left", end: "left", tabon: "left", act: "trim", rx: "trim", labels: "trim",
+  move: "dark", tabs: "dark", btn: "dark", ...Object.fromEntries(TABS.map(tab => [`tab-${tab}`, "tabs"])),
+  ...Object.fromEntries(BUTTONS.map(button => [`btn-${button}`, "btn"]))
+};
+const FIXED = { ...Object.fromEntries(Object.entries(CARD_KINDS).map(([kind, colour]) => [`card-${kind}`, colour])), frame: "#efe4c8", ftext: "#fffaf0", names: "#fffaf0" };
+/** "#rrggbb" mixed with another, as the stylesheet's color-mix does it. */
+export function mixHex(a, share, b = "#000000") {
+  const ca = hex(a) || "#000000", cb = hex(b) || "#000000";
+  return `#${[1, 3, 5].map(i => Math.round(parseInt(ca.slice(i, i + 2), 16) * share + parseInt(cb.slice(i, i + 2), 16) * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
+}
+/** Only the colours a theme can set, as #rrggbb. */
+export function cleanColors(raw) {
+  const out = {};
+  for (const key of ELEMENT_KEYS) { const value = hex(raw?.[key]); if (value) out[key] = value; }
+  return out;
+}
+/**
+ * Every colour of a theme as the HUD draws it: { key: { value, set, follows } }. Left side, Footer color, Trim color and Text color
+ * are the theme's Main, Strip, Trim and Text ("set" when they aren't PF2e's own); the rest are set or follow another.
+ */
+export function elementValues(theme) {
+  const parts = theme?.parts ?? SHEET_PARTS, own = theme?.own ?? {}, colors = own.colors ?? {};
+  // Text's Color row: every kind of text that hasn't its own colour takes it
+  const all = hex(own.type?.all?.color);
+  const out = {
+    left: { value: parts.main, set: parts.main !== SHEET_PARTS.main, follows: null },
+    foot: { value: parts.strip, set: parts.strip !== SHEET_PARTS.strip, follows: null },
+    trim: { value: own.trim || parts.trim, set: Boolean(own.trim), follows: null },
+    tall: { value: all || own.text || parts.text, set: Boolean(all), follows: null },
+    text: { value: own.text || all || parts.text, set: Boolean(own.text), follows: !own.text && all ? "tall" : null },
+    dark: { value: mixHex(parts.strip, 0.62), set: false, follows: "foot" }
+  };
+  for (const key of ELEMENT_KEYS) {
+    const value = hex(colors[key]);
+    const follows = all && TEXT_COLOURS.includes(key) ? "tall" : FOLLOWS[key] ?? null;
+    out[key] = { value: value || (follows ? out[follows].value : FIXED[key]), set: Boolean(value), follows };
+  }
+  return out;
+}
+
+/* ---------- text: size, font (with Bold and Italic) for all text or one kind at a time ---------- */
+
+/** The HUD's text in five kinds, by its face (what the stylesheet falls back to). */
+export const TEXT_KINDS = Object.freeze({ titles: "Eczar", labels: "Roboto Condensed", numbers: "Roboto", body: "Roboto", rules: "Gelasio" });
+const FACE_STACKS = { titles: "Eczar, Georgia, serif", labels: "\"Roboto Condensed\", \"Arial Narrow\", sans-serif", numbers: "Roboto, Signika, sans-serif",
+  body: "Roboto, Signika, sans-serif", rules: "Gelasio, Georgia, serif" };
+export const SIZE_MIN = 70, SIZE_MAX = 150, SIZE_STEP = 10;
+const TYPE_PROPS = ["size", "font", "bold", "italic"];
+/**
+ * A theme's text settings, cleaned: { all: { size, font, bold, italic, color }, <kind>: { size, font, bold, italic } }, each only
+ * what's set. Themes from before Dec 9 had two fonts: Display (now Titles and names) and Body (now Rules text).
+ */
+export function cleanType(raw, { display = "", body = "" } = {}) {
+  const one = (v, withColour) => {
+    const out = {};
+    const size = Math.round(Number(v?.size));
+    if (size >= SIZE_MIN && size <= SIZE_MAX) out.size = size;
+    const font = String(v?.font ?? "").trim().slice(0, 80);
+    if (font) out.font = font;
+    if (typeof v?.bold === "boolean") out.bold = v.bold;
+    if (typeof v?.italic === "boolean") out.italic = v.italic;
+    if (withColour && hex(v?.color)) out.color = hex(v.color);
+    return out;
+  };
+  const out = { all: one(raw?.all, true) };
+  for (const kind of Object.keys(TEXT_KINDS)) out[kind] = one(raw?.[kind], false);
+  if (display && !out.titles.font) out.titles.font = String(display);
+  if (body && !out.rules.font) out.rules.font = String(body);
+  for (const key of Object.keys(out)) if (!Object.keys(out[key]).length) delete out[key];
+  return out;
+}
+/** What each kind of text is drawn with: { size (percent), font ("" = its own face), face, bold, italic, own: which it sets itself }. */
+export function typeValues(type) {
+  const all = type?.all ?? {};
+  return Object.fromEntries(Object.entries(TEXT_KINDS).map(([kind, face]) => {
+    const own = type?.[kind] ?? {};
+    const pick = prop => (own[prop] !== undefined ? own[prop] : all[prop]);
+    return [kind, { size: pick("size") ?? 100, font: pick("font") ?? "", face: pick("font") || face, bold: Boolean(pick("bold")), italic: Boolean(pick("italic")),
+      own: Object.fromEntries(TYPE_PROPS.map(prop => [prop, own[prop] !== undefined])) }];
+  }));
+}
 const L = (key, fallback = key) => { const text = globalThis.game?.i18n?.localize?.(key); return text && text !== key ? text : fallback; };
 const T = key => L(`ARCHUD.Settings.Theme.${key}`, key);
 
@@ -93,7 +225,6 @@ export function family(value) {
   if (h < 245) return "blue";
   return "purple";
 }
-const hueKey = value => (hls(value).h + 180) % 360;
 
 /* ---------- the themes ---------- */
 
@@ -103,7 +234,8 @@ export function mineList(raw = setting("customThemes", [])) {
   return list.filter(entry => entry?.id).map(entry => ({
     id: String(entry.id), name: String(entry.name || T("Untitled")).slice(0, 40),
     main: hex(entry.main) || SHEET_PARTS.main, strip: hex(entry.strip) || SHEET_PARTS.strip, trim: hex(entry.trim), text: hex(entry.text),
-    panel: PANELS.includes(entry.panel) ? entry.panel : "parchment", display: String(entry.display ?? ""), body: String(entry.body ?? "")
+    panel: PANELS.includes(entry.panel) ? entry.panel : "parchment",
+    colors: cleanColors(entry.colors), type: cleanType(entry.type, { display: entry.display, body: entry.body })
   }));
 }
 
@@ -126,7 +258,7 @@ export function themeById(id, { actor = null, mine = mineList() } = {}) {
   if (key.startsWith("mine:")) {
     const own = mine.find(entry => entry.id === key.slice(5));
     if (own) {
-      const { id: _id, name, ...parts } = own;
+      const { id: _id, name, colors: _colors, type: _type, ...parts } = own;
       return { id: key, name, kind: "mine", style: "sheet", tint: true, own, parts: { ...SHEET_PARTS, ...Object.fromEntries(Object.entries(parts).filter(([, v]) => v)) } };
     }
   }
@@ -138,7 +270,12 @@ export function themeVars(theme) {
   if (!theme || !theme.tint) return null;
   const parts = theme.parts;
   const own = theme.own ?? {};
-  return { primary: parts.main, secondary: parts.strip, trim: own.trim || "", text: own.text || "", panel: own.panel || "parchment", display: own.display || "", body: own.body || "" };
+  // Text's Color row: the kinds of text without their own colour take it
+  const all = hex(own.type?.all?.color);
+  const elements = { ...(own.colors ?? {}) };
+  if (all) for (const key of TEXT_COLOURS) if (key !== "text" && !elements[key]) elements[key] = all;
+  return { primary: parts.main, secondary: parts.strip, trim: own.trim || "", text: own.text || all || "", panel: own.panel || "parchment",
+    elements, type: own.type ? typeValues(own.type) : null };
 }
 
 /** The theme in use. Before the first pick, the old "HUD style" setting decides (custom colours become one of your own). */
@@ -164,7 +301,7 @@ export async function migrateTheme() {
   return true;
 }
 
-/** Put a style on the HUD's root element: the two colours, and trim, text, panel and fonts when the theme sets them. */
+/** Put a style on the HUD's root element: the two colours, and trim, text, panel, each colour and the text settings when the theme sets them. */
 export function applyTheme(root, style, colors) {
   if (!root) return;
   const tinted = Boolean(colors) && style !== "dark";
@@ -178,8 +315,22 @@ export function applyTheme(root, style, colors) {
   set("--pf-gold", tinted ? hex(colors.trim) : "");
   set("--pf-gold-edge", tinted && hex(colors.trim) ? `color-mix(in srgb, ${hex(colors.trim)} 86%, #6a4a10)` : "");
   set("--ah-ink", tinted ? hex(colors.text) : "");
-  set("--pf-serif", tinted && colors.display ? fontStack(colors.display, "Eczar, Georgia, serif") : "");
-  set("--pf-body-serif", tinted && colors.body ? fontStack(colors.body, "Gelasio, Georgia, serif") : "");
+  // text, kind by kind (the stylesheet falls back to each kind's own face, size, weight and style)
+  for (const kind of Object.keys(TEXT_KINDS)) {
+    const t = tinted ? colors.type?.[kind] : null;
+    set(`--arc-tf-${kind}`, t?.font ? fontStack(t.font, FACE_STACKS[kind]) : "");
+    set(`--arc-tz-${kind}`, t && t.size !== 100 ? String(t.size / 100) : "");
+    set(`--arc-tw-${kind}`, t?.bold ? "700" : "");
+    set(`--arc-ti-${kind}`, t?.italic ? "italic" : "");
+  }
+  // one colour at a time: a class per colour that's set (arc-e-<key>) and its value (--arc-<key>); --arc-main keeps Main for the
+  // parts that re-colour a whole area (Highlights re-colours the middle, but End Turn still follows Left side)
+  set("--arc-main", tinted ? colors.primary : "");
+  for (const key of ELEMENT_KEYS) {
+    const value = tinted ? hex(colors.elements?.[key]) : "";
+    root.classList.toggle(`arc-e-${key}`, Boolean(value));
+    set(`--arc-${key}`, value);
+  }
 }
 const fontStack = (font, fallback) => `"${String(font).replace(/["\\]/g, "")}", ${fallback}`;
 
@@ -193,22 +344,16 @@ export function applyCurrentTheme(root, actor) {
 /* ---------- the list, sorted and grouped ---------- */
 
 /** Every theme there is, with what the cards show. */
-export function allThemes({ actor = null, mine = mineList(), starred = setting("starredThemes", []) ?? [], current = currentThemeId() } = {}) {
-  const stars = new Set(Array.isArray(starred) ? starred : []);
-  const ids = ["sheet", "dark", "my-class", ...Object.keys(CLASS_COLORS).map(slug => `class:${slug}`), ...mine.map(entry => `mine:${entry.id}`)];
+export function allThemes({ actor = null, mine = mineList(), current = currentThemeId() } = {}) {
+  // ArcVeil Themes are PF2e Sheet and Dark for now (Dec 10: "ArcVeil themes should only be PF2e Sheet and Dark for now"); My class
+  // still works for a table already using it, it just isn't listed.
+  const ids = ["sheet", "dark", ...Object.keys(CLASS_COLORS).map(slug => `class:${slug}`), ...mine.map(entry => `mine:${entry.id}`)];
   return ids.map(id => {
     const theme = themeById(id, { actor, mine });
     const p = theme.parts;
     return { id, name: theme.name, sub: theme.sub ?? "", kind: theme.kind, mine: theme.kind === "mine", main: p.main, strip: p.strip, trim: p.trim, text: p.text,
-      family: family(p.main), star: stars.has(id), on: id === current };
+      family: family(p.main), on: id === current };
   });
-}
-
-/** For you: the theme in use, My class, your own, then the starred ones. */
-export function forYou(entries) {
-  const pick = [entries.find(e => e.on), entries.find(e => e.id === "my-class"), ...entries.filter(e => e.mine), ...entries.filter(e => e.star)];
-  const seen = new Set();
-  return pick.filter(e => e && !seen.has(e.id) && seen.add(e.id));
 }
 
 const byName = (a, b) => a.name.localeCompare(b.name);
@@ -220,36 +365,22 @@ export function matches(entry, query) {
   return (FAMILY_WORDS[entry.family] ?? []).some(word => word.startsWith(q) && q.length >= 3);
 }
 
+/** ArcVeil Themes, in the order Emily named them (Dec 10). */
+const OURS = ["sheet", "dark"];
+/** The breaks on the Theme page, in order. */
+export const BREAKS = Object.freeze(["custom", "ours", "classes"]);
 /**
- * The rows the Theme page shows: For you (unless searching), then by the sort: colour → a row per family (by hue within it),
- * name → one A–Z row, recent → Recent then the rest A–Z, source → Yours, Built in, Classes. Empty rows are left out.
+ * The Theme page's list: Custom (your own, A–Z), ArcVeil Themes (PF2e Sheet, Dark), Class Themes (A–Z). A break
+ * with no themes (no custom ones yet, or nothing found) is left out.
  */
-export function themeGroups(entries, { sort = "colour", query = "", recent = [] } = {}) {
+export function themeGroups(entries, { query = "" } = {}) {
   const found = entries.filter(entry => matches(entry, query));
-  const groups = [];
-  if (!String(query ?? "").trim()) groups.push({ id: "foryou", label: T("ForYou"), items: forYou(found) });
-  if (sort === "name") groups.push({ id: "az", label: "A–Z", items: [...found].sort(byName) });
-  else if (sort === "recent") {
-    const order = (Array.isArray(recent) ? recent : []).filter(id => found.some(e => e.id === id));
-    groups.push({ id: "recent", label: T("Recent"), items: order.map(id => found.find(e => e.id === id)) });
-    groups.push({ id: "rest", label: "A–Z", items: found.filter(e => !order.includes(e.id)).sort(byName) });
-  } else if (sort === "source") {
-    groups.push({ id: "mine", label: T("Mine"), items: found.filter(e => e.mine) });
-    groups.push({ id: "built", label: T("BuiltIn"), items: found.filter(e => e.kind === "built") });
-    groups.push({ id: "classes", label: T("Classes"), items: found.filter(e => e.kind === "class").sort(byName) });
-  } else {
-    for (const fam of FAMILIES) groups.push({ id: fam, label: T(`Family.${fam}`), family: fam,
-      items: found.filter(e => e.family === fam && e.id !== "my-class").sort((a, b) => hueKey(a.main) - hueKey(b.main) || byName(a, b)) });
-  }
-  return groups.filter(group => group.items.length || group.id === "foryou").map(group => ({ ...group, count: group.items.length }));
-}
-
-/** Which rows start open: For you and the family of the theme in use (colour sort); every row for the other sorts. */
-export function rowOpen(group, { sort = "colour", rows = {}, current = null, query = "" } = {}) {
-  if (String(query ?? "").trim()) return true;
-  if (rows && typeof rows[group.id] === "boolean") return rows[group.id];
-  if (sort !== "colour") return true;
-  return group.id === "foryou" || group.family === current?.family;
+  const items = {
+    custom: found.filter(e => e.kind === "mine").sort(byName),
+    ours: found.filter(e => e.kind === "built").sort((a, b) => OURS.indexOf(a.id) - OURS.indexOf(b.id) || byName(a, b)),
+    classes: found.filter(e => e.kind === "class").sort(byName)
+  };
+  return BREAKS.filter(id => items[id].length).map(id => ({ id, label: T(`Break.${id}`), items: items[id], count: items[id].length }));
 }
 
 /* ---------- sharing ---------- */
@@ -259,7 +390,11 @@ const CODE = "archud-theme:";
 export function exportCode(theme) {
   const p = theme.parts ?? {};
   const own = theme.own ?? {};
-  const data = { name: theme.name, main: p.main, strip: p.strip, trim: own.trim || "", text: own.text || "", panel: own.panel || "parchment", display: own.display || "", body: own.body || "" };
+  const data = { name: theme.name, main: p.main, strip: p.strip, trim: own.trim || "", text: own.text || "", panel: own.panel || "parchment" };
+  const colors = cleanColors(own.colors);
+  if (Object.keys(colors).length) data.colors = colors;
+  const type = cleanType(own.type);
+  if (Object.keys(type).length) data.type = type;
   const json = JSON.stringify(data);
   const b64 = globalThis.btoa ? globalThis.btoa(unescape(encodeURIComponent(json))) : Buffer.from(json, "utf8").toString("base64");
   return CODE + b64;

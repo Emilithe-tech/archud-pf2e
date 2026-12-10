@@ -12,7 +12,7 @@
  * Knowledge is stored per party and per creature (all tokens of one world actor share it).
  */
 import {
-  DEFAULT_HEALTH_BANDS, DEFAULT_RECALL_ORDER, GRANTABLE_MODES, INTEL_FACTS, INTEL_FACT_IDS, IWR_KEYS, MODULE_ID,
+  DEFAULT_HEALTH_BANDS, DEFAULT_RECALL_ORDER, GRANTABLE_MODES, HEALTH_INDICATION, INTEL_FACTS, INTEL_FACT_IDS, IWR_KEYS, MODULE_ID,
   REVEAL_MODES, REVEAL_MODE_LABELS, SAVE_KEYS, clamp, number, setting
 } from "./constants.mjs";
 import {
@@ -83,9 +83,19 @@ export function isAlly(actor, viewer = globalThis.game?.user) {
   return Boolean(viewer && !viewer.isGM && actor.testUserPermission?.(viewer, "OBSERVER"));
 }
 
+/** What players see of a creature's health (Health indication); an old world's health band switch decides where it starts. */
+export function healthIndication() {
+  const value = String(setting("healthIndication", "") || "");
+  if (Object.values(HEALTH_INDICATION).includes(value)) return value;
+  return setting("showHealthBand", true) === false ? HEALTH_INDICATION.HIDDEN : HEALTH_INDICATION.INTEL;
+}
+
+/** The next facts Recall Knowledge reveals. Hit Points is skipped unless Health indication is Reveal with intel (revealing it changes
+ *  nothing otherwise). */
 export function nextRecallFacts(known = [], count = 1, order = recallOrder()) {
   const have = new Set(known);
-  return order.filter(fact => !have.has(fact)).slice(0, Math.max(0, count));
+  const hpCounts = healthIndication() === HEALTH_INDICATION.INTEL;
+  return order.filter(fact => !have.has(fact) && (fact !== "hp" || hpCounts)).slice(0, Math.max(0, count));
 }
 
 export function canWriteIntel(user = globalThis.game?.user) {
@@ -174,10 +184,14 @@ export function getTargetIntelPresentation(token, { viewerActor = null, user = g
 
   const hp = hitPoints(actor);
   const band = qualitativeHealth(hp);
-  const showBand = setting("showHealthBand", true);
-  const health = has("hp")
+  // Health indication (Dec 9): Always hidden, Always approximate (the band, even once Hit Points is revealed), Reveal with intel (the
+  // band until Hit Points is revealed, then exact), Always visible. The GM, allies and Always shown see it exact.
+  const indication = healthIndication();
+  const exact = everything || indication === HEALTH_INDICATION.VISIBLE || (indication === HEALTH_INDICATION.INTEL && facts.has("hp"));
+  const showBand = !exact && (indication === HEALTH_INDICATION.APPROXIMATE || indication === HEALTH_INDICATION.INTEL);
+  const health = exact
     ? { visible: true, exact: true, value: hp.value, max: hp.max, temp: hp.temp, percent: healthPercent(hp), state: band.label, stateId: band.id }
-    : { visible: Boolean(showBand), exact: false, state: band.label, stateId: band.id, percent: showBand ? band.bar : 0 };
+    : { visible: showBand, exact: false, state: band.label, stateId: band.id, percent: showBand ? band.bar : 0 };
   const allIwr = immunitiesWeaknessesResistances(actor);
   const iwr = iwrView(allIwr, new Set(stored), everything);
   const iwrEntries = knownIwrEntries(allIwr, new Set(stored), everything);

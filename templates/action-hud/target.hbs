@@ -48,7 +48,7 @@
     <div class="ah-tstats px2-cur" data-action="openTarget" data-tooltip="{{targetView.intelTip}}" data-tooltip-direction="UP">{{#each targetView.stats}}<span class="{{#unless known}}unk{{/unless}}"><em>{{label}}</em><b>{{value}}</b></span>{{/each}}</div>
     <div class="ah-tiwr px2-cur">{{#each targetView.iwr}}<span class="{{#unless known}}unk{{/unless}} t-{{key}}"><em>{{label}}</em><b>{{text}}</b></span>{{/each}}</div>
     <div class="ah-pdef px2-add" data-action="openTarget" data-tooltip="{{targetView.intelTip}}" data-tooltip-direction="UP"><div class="ah-pac"><b>{{targetView.defense.ac}}</b><span>{{localize "ARCHUD.ActionHud.PF2e.Saves.ac"}}</span></div><ul class="ah-psaves">{{#each targetView.defense.saves}}<li><span class="lbl">{{label}}</span><span class="val {{#if unk}}unk{{/if}}">{{value}}</span></li>{{/each}}</ul></div>
-    <div class="ah-ptags px2-add">{{#each targetView.tags}}<div><span class="h">{{label}}</span>{{#if known}}{{#if none}}<span class="none">{{localize "ARCHUD.ActionHud.PF2e.None"}}</span>{{else}}{{#each entries}}<span class="tag">{{this}}</span>{{/each}}{{/if}}{{else}}<span class="none">—</span>{{/if}}</div>{{/each}}</div>
+    <div class="ah-ptags px2-add">{{#each targetView.tags}}<div><span class="h">{{label}}</span>{{#if known}}{{#if none}}<span class="none">{{localize "ARCHUD.ActionHud.PF2e.None"}}</span>{{else}}{{#each entries}}<span class="tag">{{this}}</span>{{/each}}{{/if}}{{else}}<span class="none unk">{{localize "ARCHUD.ActionHud.PF2e.Unknown"}}</span>{{/if}}</div>{{/each}}</div>
     {{#if targetView.multiple}}<p class="ah-note">{{localize "ARCHUD.ActionHud.TargetPanel.More" count=targetView.count}}</p>{{/if}}
   </div>
   <div class="ah-art">

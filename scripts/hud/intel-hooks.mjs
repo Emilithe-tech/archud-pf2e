@@ -4,6 +4,7 @@
  */
 import { MODULE_ID, REVEAL_MODES, SAVE_KEYS, number, setting } from "./constants.mjs";
 import { isPartyMember } from "./pf2e.mjs";
+import { isLeadWindow } from "./windows.mjs";
 import { creatureKey, isAlly, iwrSlug, knownFacts, nextRecallFacts, partyKey, revealFacts, revealMode } from "./target-intel.mjs";
 
 const CATEGORY_FACT = Object.freeze({ weakness: "weaknesses", resistance: "resistances", immunity: "immunities" });
@@ -11,7 +12,8 @@ const escape = value => globalThis.foundry?.utils?.escapeHTML?.(String(value ?? 
 
 export function isPrimaryGM(user = globalThis.game?.user) {
   const active = globalThis.game?.users?.activeGM;
-  return active ? active.id === user?.id : Boolean(user?.isGM);
+  // and of that GM's windows, one (Dec 10 testing: two Gamemaster windows)
+  return (active ? active.id === user?.id : Boolean(user?.isGM)) && isLeadWindow();
 }
 
 function resolveActor(ref) {

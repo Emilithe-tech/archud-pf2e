@@ -289,6 +289,10 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
       attack, penalty: attack ? (Number.isFinite(outcome.penalty) ? outcome.penalty : [0, -5, -10][mapIndex(economy)]) : 0,
       result: rollResult(outcome, Boolean(picks?.secret))
     };
+    // A Reload or a weapon action (Draw, Sheathe…) is the strike's id with a choice: kept, so a macro made from this
+    // history does that and not a Strike (testing, Dec 10).
+    const weaponPicks = Object.fromEntries(["reload", "loadAmmo", "aux", "auxSelection"].filter(key => picks?.[key] !== undefined && picks[key] !== "").map(key => [key, String(picks[key])]));
+    if (weaponPicks.reload || weaponPicks.aux) record.picks = weaponPicks;
     try {
       await economy.combatant.update({ [`flags.${MODULE_ID}.economy`]: next, ...appendUndoChanges(economy.combatant, record) });
     } catch (error) {

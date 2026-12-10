@@ -83,7 +83,7 @@ export function heroGauges(actor) {
   const layers = [{ ...poolRow("health", "ARCHUD.ActionHud.Pools.health", hp, { layer: true, extra: hp.temp, extraKind: "temp" }), icon: "fa-solid fa-heart" }];
   // "Raised" became "Shield" on the design board (round 1): the bar is the shield's HP either way.
   if (shield) layers.push({ ...poolRow("shields", P("Shield"), shield, { layer: true }), icon: "fa-solid fa-shield-halved" });
-  const pools = focus ? [poolRow("mana", "ARCHUD.ActionHud.Pools.mana", focus)] : [];
+  const pools = focus ? [poolRow("mana", "ARCHUD.ActionHud.Pools.focus", focus)] : [];
   const resolve = hero ? {
     value: hero.value, max: hero.max, label: "ARCHUD.ActionHud.Pools.resolve", tooltip: "ARCHUD.ActionHud.Pools.ResolveTip",
     pips: Array.from({ length: hero.max }, (_, index) => ({ on: index < hero.value }))
@@ -172,8 +172,8 @@ export function rootedUrl(src) {
 }
 
 const KIND_ICONS = Object.freeze({
-  weapon: "fa-solid fa-hand-fist", magic: "fa-solid fa-wand-magic-sparkles", tech: "fa-solid fa-dice-d20", consumable: "fa-solid fa-flask",
-  gadget: "fa-solid fa-toolbox", ability: "fa-solid fa-medal", reaction: "fa-solid fa-rotate-left", macro: "fa-solid fa-terminal", action: "fa-solid fa-person-walking"
+  weapon: "fa-solid fa-hand-fist", magic: "fa-solid fa-wand-magic-sparkles", skill: "fa-solid fa-dice-d20", consumable: "fa-solid fa-flask",
+  ability: "fa-solid fa-medal", reaction: "fa-solid fa-rotate-left", macro: "fa-solid fa-terminal", action: "fa-solid fa-person-walking"
 });
 
 /** Chevrons for actions, the back arrow for a reaction, "free" for a free action; nothing for long casts. */
@@ -488,9 +488,10 @@ export function targetContext(actor, presentation, token) {
   ];
   const iwr = (presentation.iwrRows ?? []).map(row => ({ key: row.key, label: L(P(`Iwr.${row.key}`)), known: row.known, text: row.known ? (row.entries.length ? row.entries.join(", ") : L(P("None"))) : unknown }));
   // The sidebar layout (design board round 2): the AC shield and the saves, then the IWR rows as the sheet's tags.
+  // Not known yet reads "?" as it does in Intel; a dash read as "none" to a player (testing, Dec 10).
   const defense = {
-    ac: stats[0].known ? String(stats[0].value) : "—",
-    saves: stats.slice(1).map(stat => ({ label: L(P(`SaveName.${stat.key}`)), value: stat.known ? stat.value : "—", unk: !stat.known }))
+    ac: stats[0].known ? String(stats[0].value) : unknown,
+    saves: stats.slice(1).map(stat => ({ label: L(P(`SaveName.${stat.key}`)), value: stat.known ? stat.value : unknown, unk: !stat.known }))
   };
   const tags = (presentation.iwrRows ?? []).map(row => ({ label: L(P(row.key[0].toUpperCase() + row.key.slice(1))), known: row.known, none: row.known && !row.entries.length, entries: row.known ? row.entries : [] }));
   const distance = tokenDistance(actorToken(actor), token);

@@ -6,27 +6,52 @@
       <button type="button" class="asm-sw {{#if on}}on{{/if}}" role="switch" aria-checked="{{#if on}}true{{else}}false{{/if}}" aria-label="ArcHUD" data-power data-tooltip="{{#if on}}{{localize 'ARCHUD.Settings.TurnOff'}}{{else}}{{localize 'ARCHUD.Settings.TurnOn'}}{{/if}}"><i></i></button>
     </div>
     {{#each nav}}
-    <small>{{label}}{{#if gm}} <em>GM</em>{{/if}}</small>
+    <small>{{label}}</small>
     {{#each items}}<button type="button" class="acf-it {{#if on}}on{{/if}}" data-action="section" data-section="{{id}}" aria-current="{{#if on}}page{{else}}false{{/if}}"><i class="fa-solid {{icon}}"></i><span>{{label}}</span></button>{{/each}}
     {{/each}}
   </nav>
   <div class="acf-main">
-    <div class="acf-page {{#if page.theme}}theme{{/if}}">
+    <div class="acf-page {{#if page.theme}}theme{{/if}} {{#if page.theme.editing}}editing{{/if}}">
       {{#if page.theme}}
       {{> "modules/archud-pf2e/templates/settings/theme.hbs" theme=page.theme}}
       {{else}}
       <h3>{{page.title}}{{#if page.gm}}<em>GM</em>{{/if}}</h3>
       {{#each page.rows}}{{> "modules/archud-pf2e/templates/settings/row.hbs"}}{{/each}}
       {{#if page.keys}}
-      {{#each page.keys}}<div class="asm-row"><span class="lb">{{label}}</span><span class="asm-key"><span class="{{#if set}}set{{/if}}">{{text}}</span></span></div>{{/each}}
-      <div class="acf-keys"><button type="button" class="acf-btn" data-keys><i class="fa-solid fa-keyboard"></i>{{localize "ARCHUD.Settings.Controls"}}</button></div>
+      {{!-- Hotkeys (Dec 9, style 1): each key in a box like Display's; click it, press the new key. While it waits, Clear and Cancel
+           sit to its left; ↺ at the box's end puts back a key you changed. A key another hotkey has too gets a note under the row. --}}
+      {{#each page.keys}}
+      <h4 class="acf-sh"><i class="fa-solid {{icon}}"></i>{{label}}</h4>
+      {{#each rows}}
+      <div class="asm-row asm-krow {{#if waiting}}wait{{/if}}" data-tip="{{tip}}">
+        <span class="lb">{{label}}</span>
+        <span class="asm-kw" data-key-box>
+          {{#if waiting}}<button type="button" class="asm-kb" data-action="keyClear">{{localize "ARCHUD.Settings.KeyClear"}}</button><button type="button" class="asm-kb" data-action="keyCancel">{{localize "ARCHUD.Settings.KeyCancel"}}</button>{{/if}}
+          <span class="asm-kf {{#if waiting}}wait{{/if}} {{#if changed}}changed{{/if}}">
+            <button type="button" class="t {{#unless set}}mute{{/unless}}" data-action="keySet" data-key="{{action}}">{{#if waiting}}{{localize "ARCHUD.Settings.PressKey"}}{{else}}{{#if set}}{{text}}{{else}}{{localize "ARCHUD.Settings.NotSet"}}{{/if}}{{/if}}</button>
+            {{#if changed}}{{#unless waiting}}<button type="button" class="r" data-action="keyReset" data-key="{{action}}" data-tooltip="{{localize 'ARCHUD.Settings.KeyReset'}}" aria-label="{{localize 'ARCHUD.Settings.KeyReset'}}"><i class="fa-solid fa-rotate-left"></i></button>{{/unless}}{{/if}}
+          </span>
+        </span>
+      </div>
+      {{#if clash}}<div class="asm-kwarn"><i class="fa-solid fa-triangle-exclamation"></i><span><b>{{clash.name}}</b> {{clash.rest}}</span></div>{{/if}}
+      {{/each}}
+      {{/each}}
       {{/if}}
       {{/if}}
     </div>
     <footer class="acf-foot">
       {{#if page.canReset}}<button type="button" class="acf-btn ghost" data-action="resetSection">{{localize "ARCHUD.Settings.Reset"}}</button>{{/if}}
+      {{#if page.canResetTheme}}<button type="button" class="acf-btn ghost" data-action="themeResetAll"><i class="fa-solid fa-rotate-left"></i>{{localize "ARCHUD.Settings.Theme.ResetAll"}}</button>{{/if}}
+      {{#if page.canImport}}<button type="button" class="acf-btn ghost" data-action="themeNew"><i class="fa-solid fa-plus"></i>{{localize "ARCHUD.Settings.Theme.NewTheme"}}</button>
+      <button type="button" class="acf-btn ghost" data-action="themeImport"><i class="fa-solid fa-file-import"></i>{{localize "ARCHUD.Settings.Theme.Import"}}</button>{{/if}}
       <span class="sp"></span>
-      <button type="button" class="acf-btn" data-action="closeConfig">{{localize "ARCHUD.Settings.Close"}}</button>
+      {{#if page.canResetTheme}}
+      {{!-- editing a theme: nothing is saved until Save (Dec 9: the category numbers are the unsaved changes) --}}
+      <button type="button" class="acf-btn ghost" data-action="themeDiscard" {{#unless page.themeDirty}}disabled{{/unless}}>{{localize "ARCHUD.Settings.Theme.Discard"}}</button>
+      <button type="button" class="acf-btn" data-action="themeSave" {{#unless page.themeDirty}}disabled{{/unless}}>{{localize "ARCHUD.Settings.Theme.Save"}}</button>
+      {{else}}
+      <button type="button" class="acf-btn" data-action="closeConfig">{{localize "ARCHUD.Settings.SaveClose"}}</button>
+      {{/if}}
     </footer>
   </div>
 </div>

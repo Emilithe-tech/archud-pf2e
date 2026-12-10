@@ -11,13 +11,6 @@
       <b>{{value}}</b><small>{{label}}</small>
       {{#if (eq ../chip id)}}<span class="ah-pop">{{#each rows}}<span class="ah-pr"><span>{{label}}</span><b>{{value}}</b></span>{{/each}}<span class="ah-pr fin"><span>{{localize "ARCHUD.ActionHud.AttackRoll.Total"}}</span><b>{{value}}</b></span></span>{{/if}}
     </button>
-    {{else if (eq id "damage")}}
-    <button type="button" class="ah-hite dmg {{#if (eq ../chip id)}}on{{/if}}" data-action="toggleChip" data-chip="{{id}}">
-      <b class="v-{{tone}}">{{value}}</b><small>{{label}}</small>
-      {{#if (eq ../chip id)}}<span class="ah-pop">{{#each rows}}<span class="ah-pr v-{{tone}}"><span>{{label}}</span><b>{{value}}</b></span>{{/each}}<span class="ah-pr note">{{localize "ARCHUD.ActionHud.Outlook.Note"}}</span></span>{{/if}}
-    </button>
-    {{else if (eq id "area")}}
-    <button type="button" class="ah-tg2 area" data-action="aimOverwatch"><span><i class="{{icon}}"></i>{{value}}</span><em class="{{tone}}">{{label}}</em></button>
     {{else}}
     <span class="ah-tg2 {{#if (eq id "dc")}}dc{{/if}}"><span><i class="{{icon}}"></i><span class="ah-tgv">{{value}}</span></span>{{#if label}}<em class="{{tone}}">{{label}}</em>{{/if}}</span>
     {{/if}}
@@ -275,7 +268,7 @@
     {{#if alt}}<button type="button" class="ah-btn" data-action="{{alt.action}}" {{#if alt.kind}}data-kind="{{alt.kind}}"{{/if}}>{{alt.label}}{{#with alt}}{{#if cost}}<span class="ah-bcost">{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=cost size=10}}</span>{{/if}}{{/with}}</button>{{/if}}
     {{#if endTurn}}<span class="cr-split ah-endsplit"><button type="button" class="cr-go end" data-action="endTurn" data-tooltip="{{endTurn.label}}" data-tooltip-direction="UP"><i class="fa-solid fa-flag-checkered"></i><span class="two"><small>{{endTurn.verb}}</small><b>{{endTurn.label}}</b></span></button><button type="button" class="caret {{#if endTurn.menuOpen}}open{{/if}}" data-action="endMenu" aria-haspopup="menu" aria-expanded="{{#if endTurn.menuOpen}}true{{else}}false{{/if}}" data-tooltip="{{endTurn.menuTip}}" data-tooltip-direction="UP"><i class="fa-solid fa-chevron-up"></i></button>{{#if endTurn.menuOpen}}<span class="cr-menu" role="menu">{{#each endTurn.menu}}<button type="button" role="menuitem" data-action="{{action}}" {{#if disabled}}disabled{{/if}}><i class="{{icon}}"></i>{{label}}{{#if why}}<small>{{why}}</small>{{/if}}</button>{{/each}}</span>{{/if}}</span>{{/if}}
     {{#if cancel}}<button type="button" class="ah-btn" data-action="{{cancel.action}}"><i class="fa-solid fa-xmark"></i>{{cancel.label}}</button>{{/if}}
-    {{#if primary}}<span class="ah-pw" {{#if primary.reason}}data-tooltip="{{primary.reason}}" data-tooltip-direction="UP"{{/if}}><button type="button" class="ah-btn primary" data-action="{{primary.action}}" {{#if primary.kind}}data-kind="{{primary.kind}}"{{/if}} {{#if primary.disabled}}disabled{{/if}}><i class="{{primary.icon}}"></i>{{primary.label}}{{#with primary}}{{#if cost}}<span class="ah-bcost">{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=cost size=10}}</span>{{/if}}{{/with}}</button></span>{{/if}}
+    {{#if primary}}<span class="ah-pw" {{#if primary.reason}}data-tooltip="{{primary.reason}}" data-tooltip-direction="UP"{{/if}}><button type="button" class="ah-btn primary" data-action="{{primary.action}}" {{#if primary.kind}}data-kind="{{primary.kind}}"{{/if}} {{#if primary.act}}data-act="{{primary.act}}"{{/if}} {{#if primary.disabled}}disabled{{/if}}><i class="{{primary.icon}}"></i>{{primary.label}}{{#with primary}}{{#if cost}}<span class="ah-bcost">{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=cost size=10}}</span>{{/if}}{{/with}}</button></span>{{/if}}
     {{/with}}
   </div>
   {{/if}}

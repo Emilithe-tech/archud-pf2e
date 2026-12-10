@@ -463,7 +463,9 @@ function strikeComposer(owner, action, state, env) {
   // Reloading and unloading are contextual: an empty weapon's composer is the Reload view (it can't Strike), and a
   // loaded one lists what's loaded, with Unload, and Reload while there's room.
   const reloads = reload !== null && Boolean(ammo?.requiresReload);
-  const reloading = reloads && (state.sub === "reload" || empty);
+  // Right after a shot the weapon is empty, but the shot's result stays on screen until it's dealt with (testing, Dec 10:
+  // the crossbow's miss and its damage buttons went away the moment it fired).
+  const reloading = reloads && (state.sub === "reload" || (empty && !state.result));
   if (reloads && empty) acts.splice(0, 1);
   const loadedRow = reloads ? loadedRowFor(owner, strike, rounds, { canReload: !rounds.full && reloadChoices(owner, strike).some(choice => !choice.depleted) && !reloading }) : null;
   const groups = [];
@@ -527,6 +529,8 @@ function strikeComposer(owner, action, state, env) {
     else if (want === "damage") { verb.primary = roll("damage"); verb.alt = roll("critical"); }
     else verb.alt = roll("damage");
     if (mustRollDamage(result) && verb.primary?.action === "useComposer") verb.primary = { ...verb.primary, disabled: true, reason: L(P("RollDamageFirst")) };
+    // An empty weapon that reloads: once the damage is rolled (or it missed), the next step is Reload.
+    if (reloads && empty && verb.primary === strikeAgain) verb.primary = { label: L(P("Reload")), icon: "fa-solid fa-arrows-rotate", action: "weaponAct", act: "reload", disabled: false, reason: "" };
   }
   return {
     kind: "weapon", title: strike.label ?? action.name,
@@ -538,7 +542,7 @@ function strikeComposer(owner, action, state, env) {
     mapTag,
     art: {
       img: ownImage(strike.item?.img), icon: "fa-solid fa-hand-fist", color: "var(--ah-k-weapon)", loaded: loadedArt,
-      big: "", small: ready ? "" : L(P("NotWielded")),
+      big: "", small: ready ? "" : L(P(empty ? "NotLoaded" : "NotWielded")),
       artline: artLine(costOf(action, selections), (strike.item?.system?.traits?.value ?? []).map(traitLabel)),
       nums: null, views: view.tabs,
       rows: view.current === "attack" ? { title: L("ARCHUD.ActionHud.AttackRoll.Roll"), rows: [...hitRows.map(row => ({ ...row, cls: "" })), { label: L("ARCHUD.ActionHud.AttackRoll.Total"), value: signed(total), cls: "fin" }] } : null
@@ -625,7 +629,7 @@ function spellComposer(owner, action, state, env) {
     levels: ranks.map(rank => ({ value: rank, active: rank === option?.rank, disabled: !options.some(entryOption => entryOption.rank === rank && entryOption.usable) })),
     cost: costOf(action, selections),
     mana: preparedAt.length ? `${preparedAt.filter(entryOption => entryOption.usable).length}/${preparedAt.length}` : option?.uses ? `${option.uses.value}/${option.uses.max}` : option?.focusCost ? `${option.focusCost}` : "",
-    unit: preparedAt.length ? L(P("PreparedLeft")) : option?.uses ? L("ARCHUD.ActionHud.Pools.manaShort") : option?.focusCost ? L("ARCHUD.ActionHud.Pools.Short.mana") : "",
+    unit: preparedAt.length ? L(P("PreparedLeft")) : option?.uses ? L("ARCHUD.ActionHud.Pools.usesLeft") : option?.focusCost ? L("ARCHUD.ActionHud.Pools.Short.focus") : "",
     pips: preparedAt.length ? preparedAt.map(entryOption => ({ on: entryOption.usable })) : null
   } : null;
   const groups = [];
@@ -1185,7 +1189,7 @@ function heldComposer(env) {
   return listComposer("held", entries, { title: L("ARCHUD.ActionHud.Held.Title"), subtitle: L("ARCHUD.ActionHud.Held.Subtitle") });
 }
 
-const HOLD_ICONS = Object.freeze({ enemyNear: "fa-solid fa-person-walking-arrow-right", targetMoves: "fa-solid fa-arrows-left-right", allyCalls: "fa-solid fa-bullhorn", nextPhase: "fa-solid fa-hand-fist" });
+const HOLD_ICONS = Object.freeze({ enemyNear: "fa-solid fa-person-walking-arrow-right", targetMoves: "fa-solid fa-arrows-left-right", allyCalls: "fa-solid fa-bullhorn", foeAttacks: "fa-solid fa-hand-fist" });
 
 /** Ready: the same composer with the triggers on top. 2 actions now; the readied action fires with the reaction. */
 function holdComposer(base, state) {

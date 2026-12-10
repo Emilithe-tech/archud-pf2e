@@ -26,6 +26,13 @@ export const REVEAL_MODES = Object.freeze({
   MECHANIC: "mechanic"
 });
 
+/** What players see of a creature's health (board Round 62, Dec 9: "Health indication (should be drop down - always hidden - always
+ *  approximate - reveal with intel - always visible)"). Reveal with intel: the health band until Hit Points is revealed, then exact. */
+export const HEALTH_INDICATION = Object.freeze({ HIDDEN: "hidden", APPROXIMATE: "approximate", INTEL: "intel", VISIBLE: "visible" });
+export const HEALTH_INDICATION_LABELS = Object.freeze({
+  hidden: "ARCHUD.Settings.Health.hidden", approximate: "ARCHUD.Settings.Health.approximate", intel: "ARCHUD.Settings.Health.intel", visible: "ARCHUD.Settings.Health.visible"
+});
+
 export const REVEAL_MODE_LABELS = Object.freeze({
   [REVEAL_MODES.HIDDEN]: "Always hidden",
   [REVEAL_MODES.SHOWN]: "Always shown",

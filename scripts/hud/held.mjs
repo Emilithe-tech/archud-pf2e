@@ -8,7 +8,7 @@ import { canUpdateCombatant, combatantForActor, economyAfter, ensureCombatEconom
 import { executeHudAction } from "./execution.mjs";
 
 export const HOLD_COST = 2;
-export const HOLD_TRIGGERS = Object.freeze(["enemyNear", "targetMoves", "allyCalls", "nextPhase"]);
+export const HOLD_TRIGGERS = Object.freeze(["enemyNear", "targetMoves", "allyCalls", "foeAttacks"]);
 const FLAG = "held";
 
 /** Only a single action or a free action can be readied. */
@@ -20,7 +20,8 @@ export function canReady(action) {
 
 export function getHeldActions(actor, combat = globalThis.game?.combat) {
   const held = combatantForActor(actor, combat)?.flags?.[MODULE_ID]?.[FLAG];
-  return Array.isArray(held) ? held : [];
+  // Readied before 1.0, "A foe attacks" was stored as nextPhase.
+  return Array.isArray(held) ? held.map(entry => entry?.trigger === "nextPhase" ? { ...entry, trigger: "foeAttacks" } : entry) : [];
 }
 
 export async function holdHudAction(actor, action, { selections = {}, trigger = HOLD_TRIGGERS[0], combat = globalThis.game?.combat } = {}) {

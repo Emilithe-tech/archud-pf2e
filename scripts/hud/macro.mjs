@@ -25,15 +25,17 @@ const M = (key, data) => L(`ARCHUD.ActionHud.Macro.${key}`, data);
 
 /** A step's name as the history shows it: "Strike (Claw)", "Poison Breath". */
 export function stepLabel(record, action = null) {
-  if (action?.kind === "strike") return `${L("ARCHUD.ActionHud.PF2e.Strike")} (${action.name})`;
-  return record?.item && record.item !== record.actionName ? `${record.actionName} (${record.item})` : String(record?.actionName ?? "");
+  if (action?.kind === "strike" && !(record?.picks?.reload || record?.picks?.aux)) return `${L("ARCHUD.ActionHud.PF2e.Strike")} (${action.name})`;
+  // "Reload Crossbow" already names its weapon; "Sheathe" gets it in brackets.
+  return record?.item && !String(record.actionName ?? "").includes(record.item) ? `${record.actionName} (${record.item})` : String(record?.actionName ?? "");
 }
 
 /** What the macro keeps: the character it was made from and each step (id, what it's called, its kind, its choices). */
 export function macroData(actor, records, actions = [], remembered = {}) {
   const steps = records.filter(record => record?.actionId).map(record => {
     const action = actions.find(entry => entry.id === record.actionId);
-    const selections = remembered[record.actionId] ?? {};
+    // A Reload or Sheathe keeps that choice; otherwise the choices it was last used with.
+    const selections = record.picks ? { ...record.picks } : remembered[record.actionId] ?? {};
     const step = { id: record.actionId, name: action?.name ?? record.actionName ?? "", kind: action?.kind ?? "", label: stepLabel(record, action), selections };
     // A spell's rank and variant, for when it plays without ArcHUD (which works them out from the slots it reads).
     if (action?.kind === "spell") step.cast = { rank: Number(chosenCastOption(action, selections)?.rank) || Number(action.rank) || 1, overlay: selections.overlay ?? "" };

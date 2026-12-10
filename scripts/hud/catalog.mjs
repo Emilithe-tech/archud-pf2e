@@ -81,7 +81,7 @@ export function hudKindOf(action) {
     case "spell": return "magic";
     case "consumable": return "consumable";
     case "item-action": return "ability";
-    case "system-action": return action.section === "skill" ? "tech" : "action";
+    case "system-action": return action.section === "skill" ? "skill" : "action";
     default: return "action";
   }
 }

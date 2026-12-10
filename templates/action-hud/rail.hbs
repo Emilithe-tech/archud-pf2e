@@ -4,9 +4,9 @@
       <div class="ah-erow" data-tooltip="{{localize 'ARCHUD.ActionHud.Economy.Actions'}}" data-tooltip-direction="UP"><span class="ah-num">{{economy.actions.left}}<small>/{{economy.actions.max}}</small></span><span class="ah-pgs" style="--ds: 12px">{{#each economy.actions.pips}}<i class="ah-pg {{#unless on}}spent{{/unless}}">1</i>{{/each}}</span></div>
       <div class="ah-erow" data-tooltip="{{localize 'ARCHUD.ActionHud.Economy.Reactions'}}" data-tooltip-direction="UP"><span class="ah-num">{{economy.reactions.left}}<small>/{{economy.reactions.max}}</small></span><span class="ah-pgs" style="--ds: 12px">{{#each economy.reactions.pips}}<i class="ah-pg rx {{#unless on}}spent{{/unless}}">R</i>{{/each}}<b class="ah-map map-{{economy.map.index}}" data-tooltip="{{economy.map.tooltip}}" data-tooltip-direction="UP">{{economy.map.label}}</b></span></div>
     </div>
-    <div class="ah-emv" data-tooltip="{{localize 'ARCHUD.ActionHud.Economy.Movement' meters=economy.movement.maximum}}" data-tooltip-direction="UP">
+    <div class="ah-emv" data-tooltip="{{localize 'ARCHUD.ActionHud.Economy.Movement' feet=economy.movement.maximum}}" data-tooltip-direction="UP">
       <span class="ah-ruler" style="grid-template-columns: repeat({{economy.movement.boxes.length}}, minmax(0, 1fr))">{{#each economy.movement.boxes}}<i class="{{#if filled}}on{{/if}}"></i>{{/each}}</span>
-      <span class="ah-num">{{economy.movement.remaining}}<small> {{localize "ARCHUD.ActionHud.Economy.Meters"}}</small></span>
+      <span class="ah-num">{{economy.movement.remaining}}<small> {{localize "ARCHUD.ActionHud.Economy.Feet"}}</small></span>
     </div>
     {{/if}}
 {{/inline}}

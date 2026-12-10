@@ -8,11 +8,13 @@
  * window (config.mjs). The quick menu that used to open beside the button is gone (Emily, Dec 7: "I also want to remove the
  * intermediary menu"); the window's sections are built from the rows here.
  */
-import { DEFAULT_RECALL_ORDER, MODULE_ID, REVEAL_MODE_LABELS, setting } from "./constants.mjs";
+import { DEFAULT_RECALL_ORDER, HEALTH_INDICATION_LABELS, MODULE_ID, REVEAL_MODES, REVEAL_MODE_LABELS, setting } from "./constants.mjs";
+import { HEIGHT_PRESETS, SCALE_PRESETS, heightPct, heightPx, heightText, parseHeight, parseScale, scaleOf } from "./sizes.mjs";
 
 export const TOOL = "archud";
 const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 const S = key => L(`ARCHUD.Settings.${key}`);
+const format = (key, data) => globalThis.game?.i18n?.format?.(`ARCHUD.Settings.${key}`, data) ?? key;
 
 export const isOn = () => setting("enabled", true) !== false;
 export async function setOn(on) {
@@ -82,6 +84,7 @@ export function onRenderControls(app, element) {
 }
 
 /* ---------- the settings' rows (the window's sections) ---------- */
+const ALL_LAYOUTS = ["rows", "chips", "cards", "detail"];
 
 const FACTS = ["weaknesses", "resistances", "immunities", "ac", "will", "reflex", "fortitude", "hp", "level"];
 
@@ -90,34 +93,80 @@ function row(key, kind, extra = {}) {
 }
 const toggle = key => ({ ...row(key, "switch"), on: Boolean(setting(key)) });
 
-/** Every section's rows, by id (the settings window shows one section at a time). */
-export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM) } = {}) {
-  const scale = String(setting("actionHudScale", "auto"));
+/** A typed-or-picked size (Display page): what its box shows, and its list. */
+function scaleRow(open) {
+  const now = scaleOf(setting("actionHudScale", "auto"));
+  const options = [{ value: "auto", label: S("FitScreen"), on: now.auto },
+    ...SCALE_PRESETS.map(pct => ({ value: String(pct / 100), label: `${pct}%`, on: now.pct === pct }))];
+  return row("actionHudScale", "combo", { text: now.auto ? S("Fit") : String(now.pct), unit: now.auto ? "" : "%", alt: "", options, open });
+}
+function heightRow(key, open, { windowHeight = globalThis.innerHeight || 1080, scale = 1 } = {}) {
+  const stored = setting(key, "326");
+  const height = parseHeight(stored) ?? { unit: "px", value: 326 };
+  const px = heightPx(stored, { windowHeight, scale }), pct = heightPct(stored, { windowHeight, scale });
+  // the list is in percent of the window, with the pixels beside each (Dec 9: "value in the drop down should main the percent")
+  const options = HEIGHT_PRESETS.map(p => ({ value: `${p}%`, label: `${p}%`, px: `${heightPx(`${p}%`, { windowHeight, scale })} px`,
+    on: height.unit === "%" ? height.value === p : false }));
+  return row(key, "combo", height.unit === "%" ? { text: String(height.value), unit: "%", alt: `${px} px`, options, open }
+    : { text: String(height.value), unit: "px", alt: `${pct}%`, options, open });
+}
+
+/**
+ * Every section's rows, by id (the settings window shows one section at a time). Display (board Round 62, Dec 9: "the term needs
+ * to be changed to Display and will be layout show and rolls") holds what Layout, Show and Rolls held, in three groups; each of its
+ * rows says which group it starts (head).
+ */
+export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo = null, windowHeight, scale } = {}) {
   const layout = String(setting("playerAllLayout", "rows"));
   const mode = String(setting("revealMode", "recall-knowledge"));
   const order = recallOrder(setting("recallOrder", DEFAULT_RECALL_ORDER));
+  const hudScale = scale ?? (Number(globalThis.game?.arcHud?.hud?.state?.scale) || 1);
+  const sizes = { windowHeight: windowHeight ?? (globalThis.innerHeight || 1080), scale: hudScale };
+  const head = (id, icon) => ({ head: { label: S(`Sec.${id}`), icon } });
   const out = {
-    layout: [
-      row("actionHudScale", "seg", { options: [["auto", S("Fit")], ["1", "100"], ["1.25", "125"], ["1.5", "150"], ["2", "200"]].map(([value, label]) => ({ value, label, on: value === scale })) }),
-      row("playerAllLayout", "seg", { options: [["rows", "fa-bars"], ["chips", "fa-tags"], ["cards", "fa-table-cells-large"], ["detail", "fa-table-columns"]]
-        .map(([value, icon]) => ({ value, icon, label: S(`Layout.${value}`), on: value === layout })) }),
-      row("panelHeight", "range", { min: 326, max: 606, step: 10, value: Number(setting("panelHeight", 326)) || 326 }),
-      toggle("flyText")
-    ],
-    show: [toggle("autoShow"), toggle("exploreBar")],
-    rolls: [toggle("autoRollStrikeDamage"), toggle("autoPlaceAbilityArea"), toggle("autoRollAbilityDamage")]
-  };
-  if (gm) Object.assign(out, {
-    gmhere: [toggle("gmIntelOnClick")],
-    economy: [toggle("enforceEconomy"), toggle("countOutsideRolls"), toggle("trackMovement"), toggle("trackBundles")],
-    dying: [toggle("autoDying")],
-    intel: [
-      row("revealMode", "select", { options: Object.entries(REVEAL_MODE_LABELS).map(([value, label]) => ({ value, label, on: value === mode })) }),
-      row("recallOrder", "order", { facts: order.map(fact => ({ fact, label: S(`Fact.${fact}`) })) }),
-      row("recallCriticalFacts", "number", { min: 1, max: 5, value: Number(setting("recallCriticalFacts", 2)) || 2 }),
-      toggle("announceReveals"), toggle("announceMechanicReveals"), toggle("showHealthBand")
+    display: [
+      { ...scaleRow(combo === "actionHudScale"), ...head("layout", "fa-table-cells") },
+      heightRow("panelMin", combo === "panelMin", sizes),
+      heightRow("panelHeight", combo === "panelHeight", sizes),
+      // All tab layout as pictures (Dec 9: "Rows - badges - Cards - two column")
+      row("playerAllLayout", "pics", { options: ALL_LAYOUTS.map(value => ({ value, label: S(`Layout.${value}`), on: value === layout })) }),
+      { ...toggle("autoShow"), ...head("show", "fa-eye") },
+      toggle("exploreBar"),
+      { ...toggle("flyTextHero"), ...head("rolls", "fa-dice-d20") },
+      toggle("flyTextTarget"),
+      toggle("autoRollStrikeDamage"), toggle("autoPlaceAbilityArea"), toggle("autoRollAbilityDamage")
     ]
-  });
+  };
+  // The Game Master's (board Round 62, Dec 9: "I think splitting it between automation and game settings would work better"): what
+  // ArcHUD does by itself, and the table's rules and what players see, with the names Emily gave Game settings' rows. Rows a reveal
+  // mode doesn't use: Recall Knowledge's two show only with it; a whisper for another mode is dimmed and says which it's for; Health
+  // indication hides with Always shown (players see everything).
+  if (gm) {
+    const only = want => mode === want ? null : format("OnlyWith", { mode: REVEAL_MODE_LABELS[want] });
+    const health = String(setting("healthIndication", "intel"));
+    Object.assign(out, {
+      auto: [
+        { ...toggle("countOutsideRolls"), ...head("actions", "fa-diamond") }, toggle("trackMovement"), toggle("trackBundles"),
+        { ...toggle("autoDying"), ...head("dying", "fa-heart-crack") },
+        { ...toggle("announceReveals"), ...head("reveals", "fa-comment-dots"), off: only(REVEAL_MODES.RECALL) },
+        { ...toggle("announceMechanicReveals"), off: only(REVEAL_MODES.MECHANIC) }
+      ],
+      game: [
+        { ...toggle("enforceEconomy"), ...head("actions", "fa-diamond") },
+        { ...row("revealMode", "select", { options: Object.entries(REVEAL_MODE_LABELS).map(([value, label]) => ({ value, label, on: value === mode })) }), ...head("intel", "fa-brain") },
+        ...(mode === REVEAL_MODES.RECALL ? [
+          // its own window (Dec 9: "The recall reveal order I would make that a button that pops up a new window", "it should just be
+          // an elevated button nothing special")
+          row("recallOrder", "button", { button: S("ChangeOrder"), action: "orderOpen" }),
+          row("recallCriticalFacts", "number", { min: 1, max: 5, value: Number(setting("recallCriticalFacts", 2)) || 2 })
+        ] : []),
+        ...(mode === REVEAL_MODES.SHOWN ? [] : [row("healthIndication", "select", {
+          options: Object.entries(HEALTH_INDICATION_LABELS).map(([value, label]) => ({ value, label: L(label), on: value === health }))
+        })]),
+        toggle("gmIntelOnClick")
+      ]
+    });
+  }
   return out;
 }
 
@@ -141,11 +190,6 @@ export function bindingText() {
 export async function rowClick(target) {
   if (!target || target.matches?.("input, select")) return false;
   if (target.dataset.power !== undefined) { await setOn(!isOn()); return true; }
-  if (target.dataset.keys !== undefined) {
-    const Config = globalThis.foundry?.applications?.sidebar?.apps?.ControlsConfig;
-    if (Config) new Config().render({ force: true });
-    return "keys";
-  }
   const key = target.dataset.set;
   if (!key) return false;
   if (target.dataset.step) {
@@ -156,7 +200,7 @@ export async function rowClick(target) {
   else await game.settings.set(MODULE_ID, key, target.dataset.value);
   return true;
 }
-export const ROW_CLICK = "[data-set], [data-power], [data-step], [data-keys]";
+export const ROW_CLICK = "[data-set], [data-power], [data-step]";
 
 /** A range moving: its number follows. */
 export function rowInput(event) {
@@ -164,8 +208,26 @@ export function rowInput(event) {
   if (range) range.closest("[data-row]")?.querySelector("em")?.replaceChildren(String(range.value));
 }
 
-/** A select, range or colour field set: saved. */
+/** A select, range or colour field set: saved. A size typed into its box (Display page) is read first: HUD size as a percent or Fit,
+ *  a composer height as px or % (a bare number keeps the box's unit); what can't be read puts the box back. */
+/** The field a change event saves through rowChange: a size box itself (it has no [data-set] above it), else its row's field. */
+export function changedField(field) {
+  return field?.matches?.("[data-combo]") ? field : field?.closest?.("[data-set]") ?? null;
+}
+
 export async function rowChange(field) {
+  if (field?.dataset?.combo) {
+    const key = field.dataset.combo;
+    const raw = String(field.value ?? "").trim();
+    if (key === "actionHudScale") {
+      const value = parseScale(raw);
+      if (value !== null) await game.settings.set(MODULE_ID, key, String(value));
+    } else {
+      const value = parseHeight(/[a-z%]$/i.test(raw) ? raw : `${raw}${field.dataset.unit === "%" ? "%" : ""}`);
+      if (value) await game.settings.set(MODULE_ID, key, heightText(value));
+    }
+    return true;
+  }
   if (!field?.dataset?.set || !("value" in field)) return false;
   await game.settings.set(MODULE_ID, field.dataset.set, field.type === "range" ? Number(field.value) : field.value);
   return true;

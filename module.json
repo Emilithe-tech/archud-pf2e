@@ -1,17 +1,18 @@
 {
   "id": "archud-pf2e",
   "title": "ArcHUD (PF2e)",
-  "description": "ArcHUD for the Pathfinder Second Edition system: hero and party on the left, cards and a composer in the middle, the target or chat on the right, and a rail with the three-action economy, MAP, Stride movement, tabs, Ready, plan and history. Rolls go through PF2e; the GM picks how much players learn about their targets.",
-  "version": "0.4.0",
+  "description": "ArcHUD for the Pathfinder Second Edition system. ArcHUD uses the a Action HUD designed by ArcVeil Studios and brings to the PF2e FoundryVTT system. Players and GMs can effortlesy use the HUD to plan, undo, and save their combat actions in a fashionable user interface",
+  "version": "1.0",
   "authors": [
     {
-      "name": "Emilithe"
+      "name": "ArcVeil Studios",
+      "discord": "",
+      "url": "https://discord.gg/Pvfzdtp8Yq"
     }
   ],
-  "license": "MIT",
   "compatibility": {
     "minimum": "14",
-    "verified": "14.371"
+    "verified": "14"
   },
   "relationships": {
     "systems": [
@@ -40,5 +41,9 @@
   "socket": true,
   "url": "",
   "manifest": "",
-  "download": ""
+  "license": "LICENSE",
+  "readme": "",
+  "bugs": "",
+  "changelog": "",
+  "protected": true
 }

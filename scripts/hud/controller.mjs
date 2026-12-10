@@ -5,17 +5,20 @@
  */
 import { MODULE_ID, setting } from "./constants.mjs";
 import { asHud } from "./sheet-sync.mjs";
+import { isLeadWindow } from "./windows.mjs";
 import { FAVORITE_FILTERS, HUD_TABS, HUD_TIMING_FILTERS, OPEN_SEARCH_TABS } from "./catalog.mjs";
 import { CHAT_MIN_HEIGHT, clearChatLog, exportChatLog, getChatLayout, nextChatSnap, openFullCard, setChatLayout, setMessageMode } from "./chat.mjs";
 import { buildComposer, conditionText, creatureRowRules, strikeFormulas, strikeOutcomeCard } from "./composers.mjs";
 import { combatantForActor, economyCycleKey, ensureCombatEconomy, getCombatEconomy, resetCombatEconomy } from "./economy.mjs";
 import { composerEvent, executeHudAction, findHudAction, findStrike, spendHudActions, strikeUsage } from "./execution.mjs";
-import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
+import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, mustRollDamage, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
 import { getTargetIntelPresentation, isAlly } from "./target-intel.mjs";
 import { dropHeldAction, fireHeldAction, holdHudAction } from "./held.mjs";
 import { applyRecovery, dyingState, heroicRecovery, recoveryOutcome, recoveryRecord } from "./dying.mjs";
 import { heroPoints } from "./pf2e.mjs";
 import { gentleTextWheel } from "./wheel.mjs";
+import { HEIGHT_PX, heightCss, heightPx } from "./sizes.mjs";
+import { HOTKEYS } from "./keys.mjs";
 import { isOn, setOn } from "./power.mjs";
 import { rollInitiativeWith } from "./initiative.mjs";
 import { HUD_PARTS, hudRefreshPartsForActor, mapHudParts } from "./invalidation.mjs";
@@ -35,8 +38,8 @@ import { createHistoryMacro, moveStep, saveMacroSteps, stepOf } from "./macro.mj
 import { getHudUndoHistory, recordHudMovement, undoHudActionsThrough, undoLastHudAction } from "./undo.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
-// The All panel's height: the composer's own (326px) up to 606px, in the setting's 10px steps.
-const PANEL_MIN = 326, PANEL_MAX = 606, PANEL_STEP = 10;
+// The All panel's height is dragged in 10px steps, between the composer's minimum and the window's room (Display page, Dec 9).
+const PANEL_STEP = 10;
 const TEMPLATE = part => `modules/${MODULE_ID}/templates/action-hud/${part}.hbs`;
 export const PARTIALS = ["gauges", "cost", "card", "composer", "glyphs", "art", "chat", "rail-tab", "intel", "creature", "outcome", "cr-rowtext", "macro-step"].map(name => TEMPLATE(`partials/${name}`));
 export const PART_TEMPLATES = ["hero", "main", "target", "rail"].map(TEMPLATE);
@@ -96,7 +99,7 @@ async function endTurnToggles(combat) {
     const list = combatant.getFlag?.(MODULE_ID, TURN_TOGGLES) ?? [];
     if (!list.length || combatant.id === combat.combatant?.id) continue;
     const actor = combatant.actor;
-    const responsible = game.users.activeGM ? game.users.activeGM.id === game.user.id : actor?.isOwner;
+    const responsible = (game.users.activeGM ? game.users.activeGM.id === game.user.id : actor?.isOwner) && isLeadWindow();
     if (!responsible || !actor?.toggleRollOption) continue;
     for (const toggle of list) {
       try { await actor.toggleRollOption(toggle.domain, toggle.option, toggle.itemId, false); } catch (error) { console.warn(`${MODULE_ID} | Couldn't switch off ${toggle.option}`, error); }
@@ -548,17 +551,23 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  /** How tall the All panel may get right now: the setting's ceiling, or less when the window is short. */
-  #panelRoom() {
-    const scale = this.state.scale || 1;
-    return Math.max(PANEL_MIN, Math.min(PANEL_MAX, Math.floor(window.innerHeight / scale - 150)));
+  /** The composer's minimum height in the HUD's pixels (Display page: px or % of the window). */
+  #panelLow() {
+    return heightPx(setting("panelMin", "326"), { windowHeight: window.innerHeight, scale: this.state.scale || 1 });
   }
 
-  /** Keep the All panel's height (this player's client setting, on the slider's steps); the stylesheet follows --ah-panel-h. */
+  /** How tall the All panel may get right now: the window's room above the bar, never under the composer's minimum. */
+  #panelRoom() {
+    const scale = this.state.scale || 1;
+    return Math.max(this.#panelLow(), Math.min(HEIGHT_PX.max, Math.floor(window.innerHeight / scale - 150)));
+  }
+
+  /** Keep the All panel's height (Composer maximum height, in px, on steps of 10); the stylesheet follows --ah-panel-h. */
   async #setPanelHeight(height) {
-    const stepped = PANEL_MIN + Math.round((Math.max(PANEL_MIN, Math.min(PANEL_MAX, height)) - PANEL_MIN) / PANEL_STEP) * PANEL_STEP;
+    const low = this.#panelLow();
+    const stepped = low + Math.round((Math.max(low, Math.min(HEIGHT_PX.max, height)) - low) / PANEL_STEP) * PANEL_STEP;
     this.element?.style.setProperty("--ah-panel-h", `${stepped}px`);
-    if (stepped !== Number(setting("panelHeight", PANEL_MIN))) await game.settings.set(MODULE_ID, "panelHeight", stepped);
+    if (String(stepped) !== String(setting("panelHeight", "326"))) await game.settings.set(MODULE_ID, "panelHeight", String(stepped));
   }
 
   /** Drag the grip on the All panel's top edge: up makes it taller, down shorter; it stays where it is let go. */
@@ -568,7 +577,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     grip.setPointerCapture?.(event.pointerId);
     const scale = this.state.scale || 1;
     const room = this.#panelRoom();
-    const start = Math.min(room, Math.max(PANEL_MIN, Number(setting("panelHeight", PANEL_MIN)) || PANEL_MIN));
+    const low = this.#panelLow();
+    const start = Math.min(room, Math.max(low, heightPx(setting("panelHeight", "326"), { windowHeight: window.innerHeight, scale })));
     const startY = event.clientY;
     let height = start, moved = false;
     grip.classList.add("hot");
@@ -576,7 +586,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       const delta = (startY - moveEvent.clientY) / scale;
       if (!moved && Math.abs(delta) <= 3) return;
       moved = true;
-      height = Math.round(Math.min(room, Math.max(PANEL_MIN, start + delta)));
+      height = Math.round(Math.min(room, Math.max(low, start + delta)));
       this.element?.style.setProperty("--ah-panel-h", `${height}px`);
     };
     const up = () => {
@@ -676,7 +686,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       // Dec 4 (Emily: "lets also make it draggable so a user can resize if they want"): the All panel's top edge has a grip
       const panelGrip = element.querySelector("[data-panel-grip]");
       panelGrip?.addEventListener("pointerdown", event => this.#dragPanel(event, panelGrip));
-      panelGrip?.addEventListener("dblclick", () => this.#setPanelHeight(PANEL_MIN));
+      panelGrip?.addEventListener("dblclick", () => this.#setPanelHeight(this.#panelLow()));
       const search = element.querySelector("[data-hud-search]");
       if (search) {
         search.addEventListener("input", event => {
@@ -861,8 +871,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const scale = hudScale(inset);
     this.element.style.setProperty("--ah-right-inset", `${inset}px`);
     this.element.style.setProperty("--ah-scale", String(scale));
-    // the All panel's height limit (client setting; the stylesheet also keeps it inside the window)
-    this.element.style.setProperty("--ah-panel-h", `${Math.max(PANEL_MIN, Math.min(PANEL_MAX, Number(setting("panelHeight", PANEL_MIN)) || PANEL_MIN))}px`);
+    // the composer's minimum and maximum height (Display page: px, or % of the window that follows it; the stylesheet keeps
+    // the maximum inside the window and never under the minimum)
+    this.element.style.setProperty("--ah-panel-lo", heightCss(setting("panelMin", "326")));
+    this.element.style.setProperty("--ah-panel-h", heightCss(setting("panelHeight", "326")));
     const rescaled = scale !== this.state.scale;
     this.state.scale = scale;
     const middle = this.element.querySelector(".ah-mid");
@@ -953,7 +965,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async #closeComposer() {
     if (this.state.mid !== "composer") return this.render({ parts: ["main"] });
+    const closing = this.state.composer;
     await sinkComposer(this.element);
+    // Something else opened while it sank (a card clicked mid-close): that one stays open.
+    if (this.state.composer !== closing) return this.render({ parts: ["main"] });
     this.#play("close");
     this.state.mid = "cards";
     this.state.chip = "";
@@ -1360,7 +1375,11 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const token = this.#targetToken();
     const result = await this.#execute(action, { selections: this.#picks(), event });
     // After a reload, the composer goes back to the Strike, ready to fire.
-    if (reloading && result?.success) composer.sub = "strike";
+    // The last shot's result goes with it, unless its damage still has to be rolled.
+    if (reloading && result?.success) {
+      composer.sub = "strike";
+      if (!mustRollDamage(composer.result)) delete composer.result;
+    }
     // After a Strike, its result shows on the right and the main button becomes the damage it calls for.
     if (!reloading && action.kind === "strike" && result?.success && result.attack !== false && result.output) {
       composer.result = strikeResult(result.output, result.message, { variantIndex: result.variantIndex, token });
@@ -2262,12 +2281,12 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     await clearChatLog();
   }
 
-  /** A check just resolved: float its outcome over the hero's or the target's portrait. */
+  /** A check just resolved: float its outcome over the hero's or the target's portrait (each has its own switch, Dec 9). */
   async flyOutcome(message) {
-    if (!this.rendered || this.collapsed || !setting("flyText", true)) return;
+    if (!this.rendered || this.collapsed || (!setting("flyTextHero", true) && !setting("flyTextTarget", true))) return;
     const token = this.#targetToken();
     const fly = rollFlyText(message, { hero: this.actor, target: token?.actor ?? null, targetToken: token });
-    if (!fly) return;
+    if (!fly || !setting(fly.where === "hero" ? "flyTextHero" : "flyTextTarget", true)) return;
     await afterDice(message);
     if (this.rendered) showFlyText(this.element, fly, { scale: this.state.scale || 1 });
   }
@@ -2344,33 +2363,25 @@ function requestSave(request = {}) {
   return hud?.requestSave(request) ?? false;
 }
 
-/** Keybindings must be registered during init. */
+/** Keybindings must be registered during init. Names, descriptions and starting keys come from keys.mjs (the settings window's
+ *  Hotkeys page sets them right there, Dec 9): Turn ArcHUD on or off, Close the composer, Hotkey 1 to Hotkey 10. */
 export function registerHudKeybindings() {
-  game.keybindings.register(MODULE_ID, "actionHudBack", {
-    name: "ARCHUD.ActionHud.Keybinding.Back",
-    editable: [{ key: "Escape" }],
-    onDown: () => {
+  const onDown = hotkey => {
+    if (hotkey.action === "toggleHud") return () => { setOn(!isOn()); return true; };
+    if (hotkey.action === "actionHudBack") return () => {
       if (!hud?.rendered || hud.state.mid !== "composer") return false;
       hud.closeComposer();
       return true;
-    },
-    restricted: false,
-    precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY
-  });
-  for (let digit = 0; digit <= 9; digit++) {
-    game.keybindings.register(MODULE_ID, `actionHudCard${digit}`, {
-      name: "ARCHUD.ActionHud.Keybinding.Card", hint: "ARCHUD.ActionHud.Keybinding.CardHint",
-      editable: [{ key: `Digit${digit}` }],
-      onDown: () => Boolean(hud?.rendered && hud.useHotkey(digit)),
-      restricted: false,
-      precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY
+    };
+    return () => Boolean(hud?.rendered && hud.useHotkey(hotkey.digit));
+  };
+  for (const hotkey of HOTKEYS) {
+    game.keybindings.register(MODULE_ID, hotkey.action, {
+      name: hotkey.name, hint: hotkey.hint, editable: hotkey.keys.map(binding => ({ ...binding, modifiers: [...binding.modifiers] })),
+      onDown: onDown(hotkey), restricted: false,
+      ...(hotkey.action === "toggleHud" ? {} : { precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY })
     });
   }
-  game.keybindings.register(MODULE_ID, "toggleHud", {
-    name: "Turn ArcHUD on or off",
-    editable: [],
-    onDown: () => { setOn(!isOn()); return true; }
-  });
 }
 
 export function registerActionHud() {
@@ -2392,7 +2403,7 @@ export function registerActionHud() {
     if (turnChanged) await endTurnToggles(combat);
     if (combatant && turnChanged) {
       const economy = getCombatEconomy(combatant.actor, combat);
-      const responsible = game.users.activeGM ? game.users.activeGM.id === game.user.id : combatant.actor?.isOwner;
+      const responsible = (game.users.activeGM ? game.users.activeGM.id === game.user.id : combatant.actor?.isOwner) && isLeadWindow();
       if (economy && economy.key !== economyCycleKey(combat) && responsible) await resetCombatEconomy(combatant, combat);
     }
     if (!hud.rendered && game.combat) return hud.showForCombat();
@@ -2430,7 +2441,7 @@ export function registerActionHud() {
   // A placed area (a v14 Template Region) that moves, changes or goes away changes who's in it.
   for (const hook of ["createRegion", "updateRegion", "deleteRegion"]) Hooks.on(hook, () => { if (hud?.state?.composer?.area) refresh(["main", "target"]); });
   Hooks.on("moveToken", async (token, movement, operation, user) => {
-    if (setting("trackMovement", true) && !operation?.isUndo) await recordHudMovement(token, movement, user);
+    if (setting("trackMovement", true) && !operation?.isUndo && isLeadWindow()) await recordHudMovement(token, movement, user);
     refresh(["rail", "main"]);
   });
   Hooks.on("createChatMessage", message => {

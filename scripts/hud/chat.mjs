@@ -112,8 +112,8 @@ const OUTCOME_TONE = Object.freeze({ criticalSuccess: "hit", success: "hit", fai
 const TYPE_LOOK = Object.freeze({
   "attack-roll": { icon: "fa-solid fa-hand-fist", tone: "combat" },
   "saving-throw": { icon: "fa-solid fa-shield-heart", tone: "basic" },
-  "skill-check": { icon: "fa-solid fa-dice-d20", tone: "tech" },
-  "perception-check": { icon: "fa-solid fa-eye", tone: "tech" },
+  "skill-check": { icon: "fa-solid fa-dice-d20", tone: "skill" },
+  "perception-check": { icon: "fa-solid fa-eye", tone: "skill" },
   "spell-attack-roll": { icon: "fa-solid fa-wand-magic-sparkles", tone: "magic" },
   "counteract-check": { icon: "fa-solid fa-wand-magic-sparkles", tone: "magic" },
   initiative: { icon: "fa-solid fa-dice-d20", tone: "basic" },

@@ -12,6 +12,7 @@
  */
 import { MODULE_ID, number, setting } from "./constants.mjs";
 import { attributesOf, heroPoints, hitPoints } from "./pf2e.mjs";
+import { WINDOW_ID } from "./windows.mjs";
 
 const whole = value => Math.max(0, Math.round(number(value)));
 const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -210,10 +211,13 @@ function onPreUpdate(actor, changes, options, userId) {
   if (userId !== globalThis.game?.user?.id || !dyingRules(actor)) return;
   if (globalThis.foundry?.utils?.getProperty?.(changes, "system.attributes.hp.value") === undefined && changes?.system?.attributes?.hp?.value === undefined) return;
   options.archudHp = hitPoints(actor).value;
+  // Foundry sends these options to every window; the same user's other windows leave it to this one (Dec 10 testing).
+  options.archudWindow = WINDOW_ID;
 }
 
 async function onUpdate(actor, changes, options, userId) {
   if (userId !== globalThis.game?.user?.id || !dyingRules(actor) || options?.archudHp === undefined) return;
+  if (options.archudWindow && options.archudWindow !== WINDOW_ID) return;
   const before = number(options.archudHp);
   const hp = hitPoints(actor);
   if (!hp.max) return;

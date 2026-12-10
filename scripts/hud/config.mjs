@@ -3,15 +3,19 @@
  * "instead of display it should be Theme", "lets start with 1  have the rows be collapsable", "yea looks good implement").
  *
  * Sections down the left: This computer (Theme, Layout, Show, Rolls, Keys), the GM's own (Intel on click) and the table's (Economy,
- * Dying, Intel). Every section but Theme is the rows of the menu beside the swords button. Theme (Round 59 · A1 with C7–C9 and
- * B4–B6): a preview, then every theme as small cards in rows that fold: For you, then by colour family. Hovering a card previews
- * it, a click puts it on, ⋯ gives Use · Star · Duplicate · Export, Edit opens your own in the editor. Search reads names and
- * colour words. Right-click the swords to open it (Dec 7: the quick menu that sat in between is gone).
+ * Dying, Intel). Every section but Theme is the rows of the menu beside the swords button. Theme (Round 62, Dec 9): the whole HUD
+ * drawn in the theme's colours, search and New theme, then every theme A–Z in three breaks (Custom, ArcVeil Themes, Class Themes;
+ * see themeGroups); Import sits in the footer in place of Reset. Hovering a card previews it, a click puts it on, ⋯ gives Use ·
+ * Duplicate · Export (no stars since Dec 9), Edit opens your own in the editor. Right-click the swords to open it (Dec 7: the quick menu that sat in
+ * between is gone).
  */
 import { MODULE_ID, setting } from "./constants.mjs";
-import { ROW_CLICK, bindingText, isOn, rowChange, rowClick, rowDragStart, rowDrop, rowInput, sectionRows, setOn } from "./power.mjs";
+import { bindingFromEvent, keyPage, resetKey, resetKeys, setKey } from "./keys.mjs";
+import { openOrder } from "./order-window.mjs";
+import { ROW_CLICK, changedField, isOn, rowChange, rowClick, rowDragStart, rowDrop, rowInput, sectionRows, setOn } from "./power.mjs";
 import {
-  CLASS_COLORS, PANELS, SHEET_PARTS, SORTS, allThemes, className, currentThemeId, exportCode, importCode, mineList, rowOpen, themeById, themeGroups
+  BASE_KEYS, BUTTONS, CARD_KINDS, ELEMENT_KEYS, PANELS, SHEET_PARTS, SIZE_MAX, SIZE_MIN, SIZE_STEP, TABS, TEXT_COLOURS, TEXT_KINDS, THEME_CATEGORIES,
+  allThemes, cleanColors, cleanType, currentThemeId, elementValues, exportCode, importCode, mineList, themeById, themeGroups, typeValues
 } from "./themes.mjs";
 
 export const WINDOW_TEMPLATE = `modules/${MODULE_ID}/templates/settings/window.hbs`;
@@ -19,10 +23,14 @@ export const WINDOW_PARTIALS = ["row", "theme"].map(name => `modules/${MODULE_ID
 const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 const S = key => L(`ARCHUD.Settings.${key}`);
 const T = key => L(`ARCHUD.Settings.Theme.${key}`);
-const ICONS = { theme: "fa-palette", layout: "fa-table-cells", show: "fa-eye", rolls: "fa-dice-d20", keys: "fa-keyboard", gmhere: "fa-crosshairs", economy: "fa-diamond", dying: "fa-heart-crack", intel: "fa-brain" };
-const TITLES = { theme: "Nav.theme", layout: "Nav.layout", show: "Show", rolls: "Rolls", keys: "Keys", gmhere: "Nav.gmhere", economy: "Economy", dying: "Dying", intel: "Intel" };
+const ICONS = { theme: "fa-palette", display: "fa-display", keys: "fa-keyboard", auto: "fa-gears", game: "fa-dice-d20" };
+// Keys is called Hotkeys (Dec 9: "next is keys - this should be changed to Hotkeys")
+const TITLES = { theme: "Nav.theme", display: "Nav.display", keys: "Keys", auto: "Nav.auto", game: "Nav.game" };
 const HEX = /^#[0-9a-f]{6}$/i;
-const PART_KEYS = ["main", "strip", "trim", "text"];
+/** Every colour the editor sets: the four a theme always had (by their new names), Text's all-text colour and the rest one by one. */
+const COLOUR_KEYS = [...Object.keys(BASE_KEYS), "tall", ...ELEMENT_KEYS];
+/** Text's settings as the editor counts them: t:<all|kind>:<size|font|bold|italic>. */
+const TYPE_KEYS = ["all", ...Object.keys(TEXT_KINDS)].flatMap(kind => ["size", "font", "bold", "italic"].map(prop => `t:${kind}:${prop}`));
 
 /** The character the HUD is about, for My class. */
 function heroActor() {
@@ -35,8 +43,14 @@ const fontStack = (font, fallback) => (font ? `"${String(font).replace(/["\\]/g,
 export function previewOf(theme) {
   const p = theme.parts;
   const own = theme.own ?? {};
-  const style = [`--tp-main: ${p.main}`, `--tp-strip: ${p.strip}`, `--tp-trim: ${own.trim || p.trim}`, `--tp-text: ${own.text || p.text}`,
-    `--tp-display: ${fontStack(own.display, "Eczar, Georgia, serif")}`, `--tp-body: ${fontStack(own.body, "Gelasio, Georgia, serif")}`].join("; ");
+  // Left side, Footer color, Trim and Text always; the other colours only when set (the drawing's fallbacks do the rest)
+  const values = elementValues(theme);
+  const type = typeValues(own.type);
+  // the colours that are set, and the text colours Text's Color row gives the kinds without their own
+  const colors = Object.entries({ ...Object.fromEntries(TEXT_COLOURS.filter(key => key !== "text" && values.tall.set).map(key => [key, values[key].value])),
+    ...cleanColors(own.colors) }).map(([key, value]) => `--k-${key}: ${value}`);
+  const style = [`--k-left: ${p.main}`, `--k-foot: ${p.strip}`, `--k-trim: ${own.trim || p.trim}`, `--k-text: ${values.text.value}`, ...colors,
+    `--tp-display: ${fontStack(type.titles.font, "Eczar, Georgia, serif")}`, `--tp-body: ${fontStack(type.rules.font, "Gelasio, Georgia, serif")}`].join("; ");
   const panel = own.panel || p.panel;
   return { name: theme.name, style, dark: panel === "dark", plain: panel === "plain" };
 }
@@ -50,24 +64,232 @@ export function fontChoices() {
   return [...pf2e, ...[...new Set(names)].filter(name => !pf2e.includes(name)).sort((a, b) => a.localeCompare(b))];
 }
 
-/** The editor for one of your own themes. */
-export function editorContext(state, mine = mineList()) {
-  const own = mine.find(entry => entry.id === state.editing);
-  if (!own) return null;
-  const theme = themeById(`mine:${own.id}`, { mine });
-  const fonts = fontChoices();
-  const part = PART_KEYS.includes(state.part) ? state.part : "main";
-  return {
-    id: own.id, themeId: theme.id, name: own.name,
-    colours: PART_KEYS.map(key => ({ key, label: T(`Part.${key}`), tip: T(`PartTip.${key}`), value: own[key] || SHEET_PARTS[key], set: Boolean(own[key]), optional: key === "trim" || key === "text", on: key === part })),
-    panels: PANELS.map(value => ({ value, label: T(`Panel.${value}`), on: own.panel === value })),
-    fonts: ["display", "body"].map(key => {
-      const list = own[key] && !fonts.includes(own[key]) ? [...fonts, own[key]] : fonts;
-      return { key, label: T(`Part.${key}`), tip: T(`PartTip.${key}`), options: [{ value: "", label: `${T("Default")} (${key === "display" ? "Eczar" : "Gelasio"})`, on: !own[key] }, ...list.map(value => ({ value, label: value, on: own[key] === value }))] };
-    }),
-    part, partLabel: T(`Part.${part}`),
-    classes: Object.entries(CLASS_COLORS).map(([slug, [main]]) => ({ name: className(slug), value: main }))
+/** Every part of one of your themes back to its default (Sheet's main and strip; trim, text, each colour and the text settings unset; parchment). */
+export const MINE_DEFAULTS = Object.freeze({ main: SHEET_PARTS.main, strip: SHEET_PARTS.strip, trim: "", text: "", panel: "parchment", colors: {}, type: {} });
+export async function resetMine(id) {
+  if (!mineList().some(entry => entry.id === id)) return;
+  await updateMine(id, { ...MINE_DEFAULTS });
+}
+
+/* ---------- the colour picker ---------- */
+
+/** "#rrggbb" → { h 0–360, s 0–1, v 0–1 }. */
+export function hexToHsv(hex) {
+  const n = parseInt(String(hex).replace("#", ""), 16) || 0;
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => c / 255);
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: Math.round(((h * 60) + 360) % 360), s: max ? d / max : 0, v: max };
+}
+/** { h, s, v } → "#rrggbb". */
+export function hsvToHex({ h = 0, s = 0, v = 0 } = {}) {
+  const f = k => { const x = (k + h / 60) % 6; return v - v * s * Math.max(0, Math.min(x, 4 - x, 1)); };
+  return `#${[f(5), f(3), f(1)].map(c => Math.round(c * 255).toString(16).padStart(2, "0")).join("")}`;
+}
+/** What the picker draws for a colour; keeps the hue it was dragged to when the colour is a grey (it has none of its own). */
+function pickerOf(hex, held) {
+  const hsv = held && hsvToHex(held) === hex.toLowerCase() ? held : hexToHsv(hex);
+  return { h: hsv.h, s: hsv.s, v: hsv.v, sx: +(hsv.s * 100).toFixed(1), vy: +((1 - hsv.v) * 100).toFixed(1), hx: +(hsv.h / 3.6).toFixed(1) };
+}
+
+/* ---------- the editor (board Round 62, Dec 9, layout B) ---------- */
+
+/** Where a colour goes, drawn as a little HUD with that part lit (tabs, buttons and card kinds show their own icon instead). */
+const SHAPES = { pl: [0, 3, 5, 12.4], pr: [25, 3, 5, 12.4], turn: [5.6, 4.7, 4.8, 1.7], ls: [5.6, 6.9, 4.8, 8.5], mid: [11, 6.9, 8, 8.5], rs: [19.6, 6.9, 4.8, 8.5], foot: [0, 16.1, 30, 3.2] };
+const LIT = {
+  left: ["ls"], right: ["rs"], turn: ["turn"], panel: ["mid"], hl: [[11.7, 7.7, 3.2, 0.9]], end: [[15.9, 7.5, 2.5, 1.4]], cards: [[11.7, 10, 6.6, 4.6]],
+  foot: ["foot"], act: [[0.6, 16.8, 3.4, 1.9]], rx: [[4.4, 16.8, 1.5, 1.9]], move: [[6.4, 16.8, 3.2, 1.9]], tabs: [[10.6, 16.8, 9, 1.9]],
+  tabon: [[11.8, 16.8, 1.6, 1.9]], btn: [[20.4, 16.8, 9, 1.9]], labels: [[6.2, 8.4, 2.6, 0.7], [6.2, 11.6, 2.6, 0.7], [20.2, 8.4, 2.6, 0.7]],
+  text: [[6.2, 9.6, 3.6, 1.1], [6.2, 12.8, 3.6, 1.1], [20.2, 9.6, 3.6, 1.1]], ftext: [[0.7, 17.1, 0.9, 1.2], [4.5, 17.1, 0.9, 1.2], [8.2, 17.1, 1.1, 1.2]],
+  names: [[0.5, 12.6, 4, 1.6], [25.5, 12.6, 4, 1.6]], frame: "frame", trim: "trim"
+};
+export function whereIcon(keys) {
+  const lits = [keys].flat().map(key => LIT[key] ?? []);
+  const named = new Set(lits.filter(Array.isArray).flat().filter(name => typeof name === "string"));
+  const shapes = Object.entries(SHAPES).map(([name, [x, y, w, h]]) => {
+    const stroke = lits.includes("trim") || (lits.includes("frame") && (name === "pl" || name === "pr"));
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="0.6" fill="${named.has(name) ? "#f2c14e" : "rgba(233,215,161,0.13)"}"${stroke ? ' stroke="#f2c14e" stroke-width="0.7"' : ""}/>`;
+  });
+  const marks = lits.filter(Array.isArray).flat().filter(Array.isArray).map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="0.3" fill="#f2c14e"/>`);
+  return `<svg class="acf-wh" viewBox="-0.5 2.5 31 17.5" width="38" height="22" aria-hidden="true">${shapes.join("")}${marks.join("")}</svg>`;
+}
+const TAB_ICONS = { all: "fa-layer-group", favorites: "fa-star", saved: "fa-bookmark", basic: "fa-person-walking", strikes: "fa-hand-fist", spells: "fa-wand-magic-sparkles", feats: "fa-medal", skills: "fa-dice-d20", proficiencies: "fa-graduation-cap", items: "fa-flask", macros: "fa-terminal" };
+const BUTTON_ICONS = { held: "fa-hand", plan: "fa-list-check", history: "fa-clock-rotate-left", target: "fa-crosshairs", chat: "fa-comments", recall: "fa-brain", scan: "fa-satellite-dish", minimize: "fa-minus" };
+const CARD_ICONS = { strike: "fa-hand-fist", action: "fa-diamond", reaction: "fa-rotate-left", spell: "fa-wand-magic-sparkles", skill: "fa-dice-d20", item: "fa-flask" };
+function iconOf(key) {
+  const fa = name => `<i class="fa-solid ${name} acf-fi"></i>`;
+  if (key.startsWith("tab-")) return fa(TAB_ICONS[key.slice(4)]);
+  if (key.startsWith("btn-")) return fa(BUTTON_ICONS[key.slice(4)]);
+  if (key.startsWith("card-")) return fa(CARD_ICONS[key.slice(5)]);
+  return whereIcon(key);
+}
+/** A colour's name. */
+function nameOf(key) {
+  if (key.startsWith("tab-")) return T(`Tab.${key.slice(4)}`);
+  if (key.startsWith("btn-")) return T(`Btn.${key.slice(4)}`);
+  if (key.startsWith("card-")) return T(`Card.${key.slice(5)}`);
+  return T(`El.${key}`);
+}
+const tipOf = key => (key.startsWith("tab-") || key.startsWith("btn-") || key.startsWith("card-") ? "" : T(`Tip.${key}`));
+
+/**
+ * What a row lights in the preview (data-focus): the colour, the ones that follow it while they aren't set (Left side lights Right
+ * side, the Turn tab … until they have their own), and the selected tab when it's drawn in this colour.
+ */
+function focusOf(keys, values) {
+  const out = new Set();
+  const add = key => {
+    if (out.has(key)) return;
+    out.add(key);
+    for (const other of ["text", ...ELEMENT_KEYS]) {
+      const follows = values[other].follows === "dark" ? "foot" : values[other].follows;
+      if (follows === key && !values[other].set) add(other);
+    }
   };
+  keys.forEach(add);
+  if (out.has(values["tab-favorites"].set ? "tab-favorites" : "tabon")) out.add("favon");
+  return [...out].join(" ");
+}
+const groupLabel = group => T(`Group.${group}`);
+
+/* ---------- unsaved changes (Dec 9, 14:31: "the numbers should only be in the category and that is to show the user the number of
+   unsaved changes"): the editor works on a copy of the theme and nothing reaches the HUD until Save ---------- */
+
+/** A theme of your own as the editor holds it: everything Save writes. */
+export function draftOf(own) {
+  return { name: own.name, main: own.main, strip: own.strip, trim: own.trim || "", text: own.text || "", panel: own.panel || "parchment",
+    colors: cleanColors(own.colors), type: cleanType(own.type) };
+}
+const SETTING_KEYS = [...COLOUR_KEYS, "panel", ...TYPE_KEYS];
+function storedOf(entry, key) {
+  if (BASE_KEYS[key]) return entry[BASE_KEYS[key]] || "";
+  if (key === "panel") return entry.panel || "parchment";
+  if (key === "tall") return entry.type?.all?.color || "";
+  if (key.startsWith("t:")) { const [, kind, prop] = key.split(":"); return String(entry.type?.[kind]?.[prop] ?? ""); }
+  return entry.colors?.[key] || "";
+}
+/** The colours, text settings and panel a draft has changed from the saved theme. */
+export function unsavedKeys(saved, draft) {
+  return draft ? SETTING_KEYS.filter(key => storedOf(saved, key) !== storedOf(draft, key)) : [];
+}
+/** The draft being edited, if it's for this theme. */
+const draftFor = (state, id) => (state.draft?.id === id ? state.draft.data : null);
+
+/** A kind of text's sample for the icon column, in the face it's drawn with. */
+const SAMPLES = { titles: ["Aa", "700 16px/1"], labels: ["Aa", "600 12px/1", "small-caps"], numbers: ["21", "700 14px/1"], body: ["Aa", "500 14px/1"], rules: ["Aa", "400 15px/1"] };
+function sampleOf(kind, value) {
+  const [text, font, variant] = SAMPLES[kind];
+  const face = `"${String(value.face).replace(/["\\<>]/g, "")}", ${kind === "rules" || kind === "titles" ? "serif" : "sans-serif"}`;
+  const style = `font: ${value.italic ? "italic " : ""}${value.bold ? font.replace(/^\d{3}/, "700") : font} ${face}${variant ? `; font-variant: ${variant}` : ""}`;
+  return `<span class="acf-smp" style="${style.replace(/"/g, "&quot;")}">${text}</span>`;
+}
+const PROP_ICONS = { size: "fa-text-height", font: "fa-font", color: "fa-palette" };
+
+/**
+ * The editor for one of your own themes (D, Dec 9): the categories down the left (Text, then the theme's colours with their swatch,
+ * then Cards), the picked one's rows beside them, every row on the same four columns (arrow · icon · name · control).
+ */
+export function editorContext(state, mine = mineList()) {
+  const saved = mine.find(entry => entry.id === state.editing);
+  if (!saved) return null;
+  const draft = draftFor(state, saved.id) ?? draftOf(saved);
+  const own = mineList([{ ...draft, id: saved.id }])[0];
+  const working = mine.map(entry => (entry.id === saved.id ? own : entry));
+  const theme = themeById(`mine:${own.id}`, { mine: working });
+  const values = elementValues(theme);
+  const type = typeValues(own.type);
+  const all = own.type?.all ?? {};
+  const unsaved = new Set(unsavedKeys(saved, draftFor(state, saved.id)));
+  const open = new Set(state.open ?? []);
+  const part = COLOUR_KEYS.includes(state.part) || state.part === "panel" ? state.part : null;
+  const picking = COLOUR_KEYS.includes(state.picking) ? state.picking : null;
+  const changedOf = key => unsaved.has(key);
+  const keysOfRow = row => (typeof row === "string" ? [row] : row.prop ? (row.prop === "color" ? [row.lead, ...row.items] : TYPE_KEYS.filter(key => key.endsWith(`:${row.prop}`)
+    || (row.prop === "font" && /:(bold|italic)$/.test(key)))) : [row.lead, ...row.items]);
+  const keysOfCat = cat => [...(cat.lead ? [cat.lead] : []), ...cat.rows.flatMap(keysOfRow)];
+  const colourRow = (key, extra = {}) => {
+    const v = values[key];
+    const isOpen = key === picking;
+    const follows = v.follows === "dark" ? "foot" : v.follows;
+    return { kind: "colour", key, pickable: true, label: extra.label ?? nameOf(key), sub: extra.sub ?? "", tip: tipOf(key), icon: extra.icon ?? iconOf(key),
+      value: v.value, set: v.set, changed: extra.changed ?? changedOf(key), on: key === part, lead: Boolean(extra.lead), guide: Boolean(extra.guide),
+      arrow: extra.arrow ?? null, open: isOpen, hsv: isOpen ? pickerOf(v.value, state.held?.part === key ? state.held : null) : null,
+      follows: !v.set && follows ? T("Follows").replace("{name}", follows === "tall" ? T("Prop.color") : follows === "left" || follows === "foot" || follows === "trim" ? T(`Lead.${follows}`) : nameOf(follows)) : "",
+      focus: focusOf([key], values) };
+  };
+  const sizeRow = (kind, extra = {}) => {
+    const value = kind === "all" ? all.size ?? 100 : type[kind].size;
+    return { kind: "size", tkind: kind, value, down: value > SIZE_MIN, up: value < SIZE_MAX, focus: "", ...extra };
+  };
+  const fontRow = (kind, extra = {}) => {
+    const fonts = fontChoices();
+    const current = kind === "all" ? all.font ?? "" : own.type?.[kind]?.font ?? "";
+    // the first option is what it uses without its own: Mixed while the kinds differ, or the face it follows, by name
+    const faces = new Set(Object.values(type).map(value => value.face));
+    const first = kind === "all" ? (faces.size > 1 ? T("Mixed") : [...faces][0]) : all.font || TEXT_KINDS[kind];
+    const list = [...(current && !fonts.includes(current) ? [...fonts, current] : fonts)].filter(value => value !== first || value === current);
+    const bold = kind === "all" ? Boolean(all.bold) : type[kind].bold, italic = kind === "all" ? Boolean(all.italic) : type[kind].italic;
+    return { kind: "font", tkind: kind, bold, italic, focus: "",
+      options: [{ value: "", label: first, on: !current }, ...list.map(value => ({ value, label: value, on: current === value }))], ...extra };
+  };
+  const rowsOf = cat => {
+    const rows = [];
+    if (cat.lead) rows.push(colourRow(cat.lead, { lead: true, label: T(`Lead.${cat.lead}`), sub: T(`LeadSub.${cat.lead}`), icon: whereIcon(keysOfCat(cat)) }));
+    for (const row of cat.rows) {
+      if (row === "panel") {
+        rows.push({ kind: "panel", key: "panel", pickable: true, label: T("El.panel"), tip: T("Tip.panel"), icon: whereIcon("panel"), changed: changedOf("panel"),
+          on: part === "panel", focus: "panel", options: PANELS.map(value => ({ value, label: T(`Panel.${value}`), on: own.panel === value })) });
+        continue;
+      }
+      if (typeof row === "string") { rows.push(colourRow(row)); continue; }
+      const group = row.prop ? `t-${row.prop}` : row.group;
+      const isOpen = open.has(group);
+      const changed = keysOfRow(row).some(changedOf);
+      const arrow = { group, open: isOpen };
+      const icon = row.prop ? `<i class="fa-solid ${PROP_ICONS[row.prop]} acf-pi"></i>` : whereIcon(row.group);
+      const label = row.prop ? T(`Prop.${row.prop}`) : T(`Group.${row.group}`);
+      if (row.prop === "size") rows.push(sizeRow("all", { label, icon, arrow, changed, prop: true }));
+      else if (row.prop === "font") rows.push(fontRow("all", { label, icon, arrow, changed, prop: true }));
+      else rows.push(colourRow(row.lead, { label, icon, arrow, changed, prop: Boolean(row.prop) }));
+      if (!isOpen) continue;
+      if (row.prop === "size" || row.prop === "font") {
+        for (const kind of Object.keys(TEXT_KINDS)) {
+          const extra = { label: T(`Kind.${kind}`), icon: sampleOf(kind, type[kind]), guide: true };
+          if (row.prop === "size") rows.push(sizeRow(kind, { ...extra, changed: changedOf(`t:${kind}:size`) }));
+          else rows.push(fontRow(kind, { ...extra, changed: ["font", "bold", "italic"].some(prop => changedOf(`t:${kind}:${prop}`)) }));
+        }
+      } else rows.push(...row.items.map(key => colourRow(key, { guide: true })));
+    }
+    for (const row of rows) row[`is${row.kind[0].toUpperCase()}${row.kind.slice(1)}`] = true;
+    return rows;
+  };
+  const markOf = cat => (cat.id === "text" ? { aa: true } : cat.lead ? { swatch: values[cat.lead].value } : { stack: Object.keys(CARD_KINDS).slice(0, 3).map(kind => values[`card-${kind}`].value) });
+  const cats = THEME_CATEGORIES.map(cat => ({ id: cat.id, label: T(`Cat.${cat.id}`), changed: keysOfCat(cat).filter(changedOf).length, ...markOf(cat),
+    focus: focusOf(keysOfCat(cat).filter(key => COLOUR_KEYS.includes(key)), values) + (cat.id === "cards" ? " panel" : "") }));
+  const catId = THEME_CATEGORIES.some(cat => cat.id === state.cat) ? state.cat : "text";
+  for (const cat of cats) cat.on = cat.id === catId;
+  const cat = THEME_CATEGORIES.find(entry => entry.id === catId);
+  const rows = rowsOf(cat);
+  const picked = rows.find(row => row.key === part && row.pickable);
+  return {
+    id: own.id, themeId: theme.id, name: draft.name, cats, rows, title: T(`Cat.${cat.id}`), picking, part, menu: Boolean(state.edMenu),
+    // the preview shows the draft; Save and Discard only do something while there's a change (the name counts, but isn't in a category)
+    preview: previewOf(theme), dirty: unsaved.size > 0 || draft.name !== saved.name,
+    focus: picked?.focus ?? (part && !picked ? focusOf([part].filter(key => COLOUR_KEYS.includes(key)), values) : "")
+  };
+}
+
+/** Text's settings, changed on a draft: Size a step up or down, a font, Bold or Italic, for all text or one kind. A kind that ends up
+ *  the same as what it would follow anyway lets go of its own. */
+export function setType(draft, kind, prop, value) {
+  const type = cleanType(draft.type);
+  const entry = { ...(type[kind] ?? {}) };
+  const base = kind === "all" ? { size: 100, font: "", bold: false, italic: false }
+    : { size: type.all?.size ?? 100, font: type.all?.font ?? "", bold: Boolean(type.all?.bold), italic: Boolean(type.all?.italic) };
+  if (value === undefined || value === null || value === "" || value === base[prop]) delete entry[prop]; else entry[prop] = value;
+  draft.type = cleanType({ ...type, [kind]: entry });
+  return draft.type;
 }
 
 /** The Theme page: the preview, the tools, the rows of cards (or the editor). */
@@ -75,70 +297,57 @@ export function themePage(state = {}, actor = heroActor()) {
   const mine = mineList();
   const current = currentThemeId();
   const entries = allThemes({ actor, mine, current });
-  const cur = entries.find(entry => entry.on) ?? entries[0];
-  const sort = SORTS.includes(setting("themeSort", "colour")) ? setting("themeSort", "colour") : "colour";
-  const rows = setting("themeRows", {}) ?? {};
   const query = String(state.query ?? "");
   const previews = new Map();
-  const groups = themeGroups(entries, { sort, query, recent: setting("recentThemes", []) ?? [] }).map(group => ({
-    ...group, open: rowOpen(group, { sort, rows, current: cur, query }), foryou: group.id === "foryou",
+  const groups = themeGroups(entries, { query }).map(group => ({
+    ...group,
     items: group.items.map(entry => {
       const pv = previews.get(entry.id) ?? previews.set(entry.id, previewOf(themeById(entry.id, { actor, mine }))).get(entry.id);
       return { ...entry, preview: pv.style, dark: pv.dark, menu: state.menuFor === `${group.id}:${entry.id}`, group: group.id };
     })
   }));
   const editor = state.editing ? editorContext(state, mine) : null;
-  const shown = editor ? themeById(editor.themeId, { actor, mine }) : themeById(current, { actor, mine });
   return {
     query, searching: Boolean(query.trim()), found: new Set(groups.flatMap(group => group.items.map(item => item.id))).size,
-    sort, sorts: SORTS.map(value => ({ value, label: T(`Sort.${value}`), on: value === sort })),
-    allOpen: groups.every(group => group.open), groups, preview: previewOf(shown), editor
+    groups, preview: editor ? editor.preview : previewOf(themeById(current, { actor, mine })), editor, editing: Boolean(editor)
   };
 }
 
-/** The keybindings, for Keys. */
-function keyRows() {
-  const actions = globalThis.game?.keybindings?.actions;
-  const list = actions ? [...actions.entries()].filter(([id]) => id.startsWith(`${MODULE_ID}.`)) : [];
-  if (!list.length) return [{ label: S("Row.toggleHud"), text: bindingText().text, set: bindingText().set }];
-  return list.map(([id, action]) => {
-    const bound = globalThis.game.keybindings.get(MODULE_ID, id.slice(MODULE_ID.length + 1)) ?? [];
-    const text = bound.map(b => [...(b.modifiers ?? []), String(b.key ?? "").replace(/^Key/, "").replace(/^Digit/, "")].join(" + ")).filter(Boolean).join(", ");
-    return { label: L(action.name ?? id), text: text || S("NotSet"), set: Boolean(text) };
-  });
-}
+/** Pages that became part of another (Display, Dec 9; Automation and Game settings, Dec 9). */
+const OLD_SECTIONS = { layout: "display", show: "display", rolls: "display", economy: "auto", dying: "auto", gmhere: "game", intel: "game" };
 
 /** Everything the window shows. */
 export function configContext(state = {}, { gm = Boolean(globalThis.game?.user?.isGM), actor = heroActor() } = {}) {
-  const rows = sectionRows({ gm });
+  const rows = sectionRows({ gm, combo: state.combo ?? null });
+  // Two groups (board Round 62, nav 1): the player's settings, then the Game Master's. The player's are Theme, Display (what Layout,
+  // Show and Rolls held, Dec 9) and Hotkeys; the Game Master's are Automation and Game settings (Dec 9, in place of Intel on click,
+  // Economy, Dying and Intel).
   const groups = [
-    { label: S("ThisComputer"), items: ["theme", "layout", "show", "rolls", "keys"] },
-    ...(gm ? [{ label: S("GmHere"), gm: true, items: ["gmhere"] }, { label: S("Table"), gm: true, items: ["economy", "dying", "intel"] }] : [])
+    { label: S("Group.player"), items: ["theme", "display", "keys"] },
+    ...(gm ? [{ label: S("Group.gm"), gm: true, items: ["auto", "game"] }] : [])
   ];
   const ids = groups.flatMap(group => group.items);
-  const section = ids.includes(state.section) ? state.section : "theme";
+  const wanted = OLD_SECTIONS[state.section] ?? state.section;
+  const section = ids.includes(wanted) ? wanted : "theme";
   const nav = groups.map(group => ({ ...group, items: group.items.map(id => ({ id, label: S(TITLES[id]), icon: ICONS[id], on: id === section })) }));
   const page = {
     id: section, title: S(TITLES[section]), gm: groups.find(group => group.items.includes(section))?.gm ?? false,
-    rows: rows[section] ?? null, keys: section === "keys" ? keyRows() : null,
-    theme: section === "theme" ? themePage(state, actor) : null, canReset: section !== "keys"
+    rows: rows[section] ?? null, keys: section === "keys" ? keyPage({ waiting: state.keyWait ?? null }) : null,
+    theme: section === "theme" ? themePage(state, actor) : null,
+    // Theme has no Reset: Import takes its place in the footer while the list shows (Round 62, Dec 9). Hotkeys' Reset puts back every key.
+    canReset: section !== "theme", canImport: section === "theme" && !state.editing,
+    // While editing, the footer's left button puts every part of the theme back to its default (Dec 9).
+    canResetTheme: section === "theme" && Boolean(state.editing && mineList().some(entry => entry.id === state.editing))
   };
+  // while editing, Discard and Save take Close's place (the window's × still closes it)
+  page.themeDirty = Boolean(page.theme?.editor?.dirty);
   return { on: isOn(), gm, nav, page };
 }
 
 /* ---------- saving ---------- */
 
 async function save(key, value) { await game.settings.set(MODULE_ID, key, value); }
-export async function useTheme(id) {
-  const recent = (setting("recentThemes", []) ?? []).filter(entry => entry !== id);
-  await save("recentThemes", [id, ...recent].slice(0, 8));
-  await save("theme", id);
-}
-export async function toggleStar(id) {
-  const stars = new Set(setting("starredThemes", []) ?? []);
-  if (stars.has(id)) stars.delete(id); else stars.add(id);
-  await save("starredThemes", [...stars]);
-}
+export async function useTheme(id) { await save("theme", id); }
 const newId = () => globalThis.foundry?.utils?.randomID?.(12) ?? Math.random().toString(36).slice(2, 14);
 /** A copy of any theme as one of your own; returns its id. */
 export async function duplicateTheme(id, { name = null } = {}) {
@@ -146,7 +355,7 @@ export async function duplicateTheme(id, { name = null } = {}) {
   const theme = themeById(id, { actor: heroActor(), mine });
   const own = theme.own ?? {};
   const copy = { id: newId(), name: (name ?? `${theme.name} ${T("Copy")}`).slice(0, 40), main: theme.parts.main, strip: theme.parts.strip,
-    trim: own.trim || "", text: own.text || "", panel: own.panel || "parchment", display: own.display || "", body: own.body || "" };
+    trim: own.trim || "", text: own.text || "", panel: own.panel || "parchment", colors: cleanColors(own.colors), type: cleanType(own.type) };
   await save("customThemes", [...mine, copy]);
   return copy.id;
 }
@@ -156,16 +365,12 @@ export async function updateMine(id, patch) {
 }
 export async function deleteMine(id) {
   await save("customThemes", mineList().filter(entry => entry.id !== id));
-  await save("starredThemes", (setting("starredThemes", []) ?? []).filter(entry => entry !== `mine:${id}`));
   if (currentThemeId() === `mine:${id}`) await save("theme", "sheet");
 }
 /** The settings a section's Reset puts back. */
 export async function resetSection(section) {
-  if (section === "theme") {
-    await save("themeRows", {});
-    await save("themeSort", "colour");
-    return save("theme", "sheet");
-  }
+  if (section === "theme") return save("theme", "sheet");
+  if (section === "keys") return resetKeys();
   const rows = sectionRows({ gm: Boolean(globalThis.game?.user?.isGM) })[section] ?? [];
   for (const row of rows) {
     const config = globalThis.game?.settings?.settings?.get?.(`${MODULE_ID}.${row.key}`);
@@ -174,6 +379,9 @@ export async function resetSection(section) {
 }
 
 /* ---------- the window ---------- */
+
+/** How long the pointer rests on a row before its description shows (Dec 9: "a 5 second delay"). */
+export const TIP_DELAY = 5000;
 
 let WindowClass = null;
 let instance = null;
@@ -189,97 +397,263 @@ export function configClass() {
       window: { title: "ArcHUD", icon: "fa-solid fa-swords", resizable: true },
       position: { width: 1000, height: 700 },
       actions: {
-        section: act(function (event, target) { Object.assign(this.state, { section: target.dataset.section, editing: null, menuFor: null, query: "" }); return this.render(); }),
-        closeConfig: act(function () { return this.close(); }),
+        section: act(async function (event, target) {
+          if (!(await this.#leave())) return;
+          Object.assign(this.state, { section: target.dataset.section, editing: null, menuFor: null, query: "", picking: null, edMenu: false, combo: null, keyWait: null });
+          return this.render();
+        }),
+        // Save and close (Dec 10: "make the close button "save and close" and red"): settings are kept as they change; a theme being
+        // edited is saved first.
+        closeConfig: act(async function () {
+          if (this.state.editing && this.state.draft) await this.#save();
+          return this.close();
+        }),
+        // Game settings' Change order opens the reveal order's own window (Dec 9)
+        orderOpen: act(function () { openOrder(); }),
+        // Hotkeys (Dec 9, style 1): click a key's box, then press the new key; Clear leaves it with none, Cancel keeps the old one
+        keySet: act(function (event, target) {
+          this.state.keyWait = this.state.keyWait === target.dataset.key ? null : target.dataset.key;
+          return this.render();
+        }),
+        keyClear: act(async function () {
+          const action = this.state.keyWait;
+          this.state.keyWait = null;
+          if (action) await setKey(action, null);
+          return this.render();
+        }),
+        keyCancel: act(function () { this.state.keyWait = null; return this.render(); }),
+        keyReset: act(async function (event, target) {
+          this.state.keyWait = null;
+          await resetKey(target.dataset.key);
+          return this.render();
+        }),
+        // Display: a size box's arrow opens its list (Fit to screen and percents; for the composer, percents with their pixels)
+        comboOpen: act(function (event, target) {
+          this.state.combo = this.state.combo === target.dataset.combo ? null : target.dataset.combo;
+          return this.render();
+        }),
         resetSection: act(async function () {
-          const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: S("ResetTitle") }, content: `<p>${S("ResetAsk")}</p>` });
+          const ok = await this.#ask(() => foundry.applications.api.DialogV2.confirm({ window: { title: S("ResetTitle") }, content: `<p>${S("ResetAsk")}</p>` }));
           if (!ok) return;
           await resetSection(this.state.section);
           this.state.editing = null;
           return this.render();
         }),
         themeUse: act(async function (event, target) { this.state.menuFor = null; await useTheme(target.closest("[data-theme]").dataset.theme); return this.render(); }),
-        themeStar: act(async function (event, target) { this.state.menuFor = null; await toggleStar(target.closest("[data-theme]").dataset.theme); return this.render(); }),
         themeMenu: act(function (event, target) {
           const key = `${target.dataset.group}:${target.closest("[data-theme]").dataset.theme}`;
           this.state.menuFor = this.state.menuFor === key ? null : key;
           return this.render();
         }),
+        // Duplicate: from a card's ⋯ the copy joins Custom and the list stays; from the editor's ⋯ the copy opens (Dec 10)
         themeDup: act(async function (event, target) {
+          if (!(await this.#leave())) return;
           const id = await duplicateTheme(target.closest("[data-theme]").dataset.theme);
-          Object.assign(this.state, { editing: id, menuFor: null, part: "main" });
+          if (target.closest("[data-theme-card]")) Object.assign(this.state, { menuFor: null });
+          else Object.assign(this.state, { editing: id, menuFor: null, part: null, picking: null, held: null, edMenu: false, open: [], draft: null });
           return this.render();
         }),
         themeNew: act(async function () {
           const id = await duplicateTheme(currentThemeId(), { name: T("NewTheme") });
-          Object.assign(this.state, { editing: id, menuFor: null, part: "main" });
+          Object.assign(this.state, { editing: id, menuFor: null, part: null, picking: null, held: null, edMenu: false, open: [], draft: null });
           return this.render();
         }),
-        themeEdit: act(function (event, target) {
-          Object.assign(this.state, { editing: target.closest("[data-theme]").dataset.theme.replace(/^mine:/, ""), menuFor: null, part: "main" });
+        // Edit: your own theme opens; any other (PF2e Sheet, Dark, a class) can't change, so a copy of it opens (Dec 10)
+        themeEdit: act(async function (event, target) {
+          const theme = target.closest("[data-theme]").dataset.theme;
+          const id = theme.startsWith("mine:") ? theme.replace(/^mine:/, "") : await duplicateTheme(theme);
+          Object.assign(this.state, { editing: id, menuFor: null, part: null, picking: null, held: null, edMenu: false, open: [], draft: null });
           return this.render();
         }),
-        themeBack: act(function () { this.state.editing = null; return this.render(); }),
+        themeBack: act(async function () {
+          if (!(await this.#leave())) return;
+          Object.assign(this.state, { editing: null, picking: null, part: null, edMenu: false });
+          return this.render();
+        }),
+        // unsaved changes: Save writes them (the HUD changes then), Discard puts the theme back as it was saved
+        themeSave: act(async function () { await this.#save(); return this.render(); }),
+        themeDiscard: act(function () { Object.assign(this.state, { draft: null, picking: null, held: null }); return this.render(); }),
+        // the editor (D): a category, a row opening to each of its colours or kinds of text, the ⋯ menu
+        themeCat: act(function (event, target) { Object.assign(this.state, { cat: target.dataset.cat, picking: null, part: null }); return this.render(); }),
+        themeGroup: act(function (event, target) {
+          const open = new Set(this.state.open ?? []);
+          const group = target.dataset.group;
+          if (open.has(group)) open.delete(group); else open.add(group);
+          Object.assign(this.state, { open: [...open], picking: null });
+          return this.render();
+        }),
+        themeEdMenu: act(function () { this.state.edMenu = !this.state.edMenu; return this.render(); }),
+        // Text: Size a step at a time, Bold and Italic on or off, for all text (data-kind="all") or one kind
+        themeSize: act(function (event, target) {
+          const draft = this.#draft();
+          if (!draft) return;
+          const kind = target.dataset.kind;
+          const now = kind === "all" ? draft.type?.all?.size ?? 100 : typeValues(draft.type)[kind]?.size ?? 100;
+          setType(draft, kind, "size", Math.min(SIZE_MAX, Math.max(SIZE_MIN, now + Number(target.dataset.step) * SIZE_STEP)));
+          return this.render();
+        }),
+        themeStyle: act(function (event, target) {
+          const draft = this.#draft();
+          if (!draft) return;
+          const { kind, style } = target.dataset;
+          const now = kind === "all" ? Boolean(draft.type?.all?.[style]) : Boolean(typeValues(draft.type)[kind]?.[style]);
+          setType(draft, kind, style, !now);
+          return this.render();
+        }),
+        themePickOpen: act(function (event, target) {
+          const part = target.dataset.part;
+          Object.assign(this.state, { picking: this.state.picking === part ? null : part, part, held: null });
+          return this.render();
+        }),
         themeDelete: act(async function (event, target) {
           const id = target.closest("[data-theme]").dataset.theme.replace(/^mine:/, "");
           const own = mineList().find(entry => entry.id === id);
           if (!own) return;
-          const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: T("DeleteTitle") }, content: `<p>${foundry.utils.escapeHTML?.(own.name) ?? own.name}</p>` });
+          const ok = await this.#ask(() => foundry.applications.api.DialogV2.confirm({ window: { title: T("DeleteTitle") }, content: `<p>${foundry.utils.escapeHTML?.(own.name) ?? own.name}</p>` }));
           if (!ok) return;
           await deleteMine(id);
-          Object.assign(this.state, { editing: null, menuFor: null });
+          Object.assign(this.state, { editing: null, menuFor: null, edMenu: false, draft: null });
           return this.render();
         }),
         themeExport: act(async function (event, target) {
           const id = target.closest("[data-theme]").dataset.theme;
           const code = exportCode(themeById(id, { actor: heroActor() }));
-          this.state.menuFor = null;
+          Object.assign(this.state, { menuFor: null, edMenu: false });
           try { await (game.clipboard?.copyPlainText?.(code) ?? navigator.clipboard.writeText(code)); ui.notifications?.info?.(T("Copied")); }
           catch { await foundry.applications.api.DialogV2.prompt({ window: { title: T("Export") }, content: `<textarea readonly rows="4" style="width:100%">${code}</textarea>` }); }
           return this.render();
         }),
         themeImport: act(async function () {
-          const text = await foundry.applications.api.DialogV2.prompt({
+          const text = await this.#ask(() => foundry.applications.api.DialogV2.prompt({
             window: { title: T("Import") }, content: `<textarea name="code" rows="4" style="width:100%" placeholder="archud-theme:…"></textarea>`,
             ok: { label: T("Import"), callback: (event, button) => button.form.elements.code.value }
-          }).catch(() => null);
+          }).catch(() => null));
           if (!text) return;
           const theme = importCode(text);
           if (!theme) return ui.notifications?.warn?.(T("BadCode"));
           const { id: _x, ...parts } = theme;
           const id = newId();
           await save("customThemes", [...mineList(), { ...parts, id }]);
-          Object.assign(this.state, { editing: id, part: "main" });
+          Object.assign(this.state, { editing: id, part: null, picking: null, held: null, edMenu: false, open: [], draft: null });
           return this.render();
         }),
-        themeRow: act(async function (event, target) {
-          const page = themePage(this.state);
-          const group = page.groups.find(entry => entry.id === target.dataset.group);
-          await save("themeRows", { ...(setting("themeRows", {}) ?? {}), [target.dataset.group]: !group?.open });
+        // Reset to default changes the draft (nothing is saved until Save, so Discard undoes it)
+        themeResetAll: act(function () {
+          const draft = this.#draft();
+          if (!draft) return;
+          Object.assign(draft, { ...MINE_DEFAULTS, colors: {}, type: {}, name: draft.name });
+          Object.assign(this.state, { picking: null, held: null });
           return this.render();
         }),
-        themeRowsAll: act(async function (event, target) {
-          const open = target.dataset.open === "1";
-          const page = themePage(this.state);
-          await save("themeRows", { ...(setting("themeRows", {}) ?? {}), ...Object.fromEntries(page.groups.map(group => [group.id, open])) });
-          return this.render();
-        }),
-        themeSwatch: act(async function (event, target) {
-          await updateMine(this.state.editing, { [this.state.part || "main"]: target.dataset.value });
-          return this.render();
-        }),
-        themePanel: act(async function (event, target) { await updateMine(this.state.editing, { panel: target.dataset.value }); return this.render(); }),
-        themePartClear: act(async function (event, target) { await updateMine(this.state.editing, { [target.dataset.part]: "" }); return this.render(); })
+        themePartClear: act(async function (event, target) { await this.#setPart(target.dataset.part, ""); return this.render(); })
       }
     };
-    static PARTS = { main: { template: WINDOW_TEMPLATE, scrollable: [".acf-page"] } };
-    state = { section: "theme", editing: null, query: "", menuFor: null, part: "main" };
+    static PARTS = { main: { template: WINDOW_TEMPLATE, scrollable: [".acf-page", ".acf-rows"] } };
+    state = { section: "theme", combo: null, keyWait: null, editing: null, query: "", menuFor: null, cat: "text", part: null, picking: null, held: null, edMenu: false, open: [], draft: null };
     #typing = null;
+    #tipTimer = null;
+    #keysOff = null;
+    #tipRow = null;
+    #asking = false;
+
+    /** The draft of the theme being edited (made from the saved theme the first time something changes). */
+    #draft() {
+      const saved = mineList().find(entry => entry.id === this.state.editing);
+      if (!saved) return null;
+      if (this.state.draft?.id !== saved.id) this.state.draft = { id: saved.id, data: draftOf(saved) };
+      return this.state.draft.data;
+    }
+    /** One question at a time: a second click while a dialog is open doesn't stack another (it reads as "no"). */
+    async #ask(question) {
+      if (this.#asking) return null;
+      this.#asking = true;
+      try { return await question(); } finally { this.#asking = false; }
+    }
+    /** Is there anything to save? */
+    #dirty() {
+      const saved = mineList().find(entry => entry.id === this.state.editing);
+      const draft = saved ? draftFor(this.state, saved.id) : null;
+      return Boolean(draft && (unsavedKeys(saved, draft).length || draft.name !== saved.name));
+    }
+    async #save() {
+      const draft = this.state.draft;
+      if (!draft || !this.#dirty()) return;
+      await updateMine(draft.id, { ...draft.data, colors: cleanColors(draft.data.colors), type: cleanType(draft.data.type) });
+      Object.assign(this.state, { draft: null, held: null });
+    }
+    /** Leaving the editor with unsaved changes asks first: Save, Discard or stay. True when it's fine to go. */
+    async #leave() {
+      if (!this.state.editing || !this.#dirty()) { this.state.draft = null; return true; }
+      const name = foundry.utils.escapeHTML?.(this.#draft().name) ?? this.#draft().name;
+      const choice = await this.#ask(() => foundry.applications.api.DialogV2.wait({
+        window: { title: T("UnsavedTitle") }, content: `<p>${T("UnsavedAsk").replace("{name}", name)}</p>`, rejectClose: false,
+        buttons: [{ action: "save", label: T("Save"), default: true }, { action: "discard", label: T("Discard") }, { action: "stay", label: T("KeepEditing") }]
+      }).catch(() => null));
+      if (choice === "save") { await this.#save(); return true; }
+      if (choice === "discard") { this.state.draft = null; return true; }
+      return false;
+    }
+    /** Closing the window with unsaved changes asks too. */
+    async close(options = {}) {
+      if (!options.force && this.rendered && !(await this.#leave())) return this;
+      this.state.keyWait = null;
+      this.#keysOff?.();
+      this.#keysOff = null;
+      return super.close(options);
+    }
+
+    /** Change one colour of the theme being edited ("" puts it back: Main and Footer color to PF2e's own, the rest to following). */
+    async #setPart(key, value) {
+      const draft = this.#draft();
+      if (!draft || !COLOUR_KEYS.includes(key)) return;
+      if (key === "tall") { const type = cleanType(draft.type); draft.type = cleanType({ ...type, all: { ...(type.all ?? {}), color: value } }); return; }
+      const field = BASE_KEYS[key];
+      if (field) { draft[field] = value || (field === "main" || field === "strip" ? SHEET_PARTS[field] : ""); return; }
+      const colors = { ...draft.colors };
+      if (value) colors[key] = value; else delete colors[key];
+      draft.colors = colors;
+    }
+
+    /** Pick a colour row (or none): the preview dims everything else. No re-draw, so a colour box's picker can still open. */
+    #pickPart(part) {
+      this.state.part = part;
+      this.element.querySelectorAll("[data-part-row]").forEach(row => row.classList.toggle("on", row.dataset.partRow === part));
+      this.#focus(this.#pickedFocus());
+    }
+    /** What the picked row lights (its data-focus-row). */
+    #pickedFocus() {
+      const part = this.state.part;
+      return part ? this.element.querySelector(`[data-part-row="${part}"]`)?.dataset.focusRow ?? "" : "";
+    }
+    #focus(list) {
+      const preview = this.element.querySelector("[data-theme-preview]");
+      if (!preview) return;
+      if (list) preview.dataset.focus = list; else delete preview.dataset.focus;
+    }
 
     async _prepareContext() { return configContext(this.state); }
 
+    /** Draw a colour the picker is being dragged to: the picker, the row, and the preview (saved when the drag ends). */
+    #paintPicker(pop, held) {
+      const hex = hsvToHex(held);
+      const row = pop.closest("[data-part-row]");
+      pop.querySelector("[data-cp-sv]").style.backgroundColor = `hsl(${held.h} 100% 50%)`;
+      Object.assign(pop.querySelector("[data-cp-svdot]").style, { left: `${held.s * 100}%`, top: `${(1 - held.v) * 100}%` });
+      pop.querySelector("[data-cp-huedot]").style.left = `${held.h / 3.6}%`;
+      const field = pop.querySelector("[data-part-hex]");
+      if (field) field.value = hex;
+      const box = row?.querySelector("[data-action=themePickOpen]");
+      if (box) box.style.background = hex;
+      this.element.querySelector("[data-theme-preview]")?.style.setProperty(`--k-${held.part}`, hex);
+      return hex;
+    }
+
     _onRender(context, options) {
       super._onRender(context, options);
+      // a picker that would run past the bottom of the page opens upward
+      const pop = this.element.querySelector("[data-cpop]");
+      const page = pop?.closest(".acf-rows, .acf-page");
+      if (pop && page && pop.getBoundingClientRect().bottom > page.getBoundingClientRect().bottom) pop.classList.add("up");
       if (this.state.focusSearch) {
         const input = this.element.querySelector("[data-theme-search]");
         if (input) { input.focus(); input.setSelectionRange?.(input.value.length, input.value.length); }
@@ -290,8 +664,33 @@ export function configClass() {
     _onFirstRender(context, options) {
       super._onFirstRender?.(context, options);
       const root = this.element;
+      // A hotkey waiting for its key takes the next key pressed anywhere, before Foundry's own keybindings see it (Esc too: it can be a
+      // hotkey). Shift, Ctrl and Alt alone keep it waiting. A click anywhere but its box, Clear or Cancel keeps the old key.
+      const onKey = async event => {
+        const action = this.state.keyWait;
+        if (!action || !this.rendered) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const binding = bindingFromEvent(event);
+        if (!binding || event.repeat) return;
+        this.state.keyWait = null;
+        await setKey(action, binding);
+        this.render();
+      };
+      const onDown = event => {
+        if (!this.state.keyWait || event.target.closest?.("[data-key-box]")) return;
+        this.state.keyWait = null;
+        this.render();
+      };
+      window.addEventListener("keydown", onKey, true);
+      document.addEventListener("pointerdown", onDown, true);
+      this.#keysOff = () => { window.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
       root.addEventListener("click", async event => {
+        // a size's list closes on a pick, or a click anywhere else
+        if (this.state.combo && (event.target.closest("[data-combo-list]") || !event.target.closest("[data-combo-box]"))) this.state.combo = null;
         if (this.state.menuFor && !event.target.closest("[data-card-menu], [data-action=themeMenu]")) { this.state.menuFor = null; this.render(); }
+        if (this.state.edMenu && !event.target.closest("[data-card-menu], [data-action=themeEdMenu]")) { this.state.edMenu = false; this.render(); }
+        if (this.state.picking && !event.target.closest("[data-cpop], [data-action=themePickOpen]")) { Object.assign(this.state, { picking: null, held: null }); this.render(); }
         if (event.target.closest("[data-action]")) return;
         const done = await rowClick(event.target.closest(ROW_CLICK));
         if (done) this.render();
@@ -304,31 +703,52 @@ export function configClass() {
           this.#typing = setTimeout(() => { Object.assign(this.state, { query: search.value, focusSearch: true, menuFor: null }); this.render(); }, 160);
           return;
         }
-        const colour = event.target.closest("input[type=color][data-part]");
-        if (colour) {
-          root.querySelector("[data-theme-preview]")?.style.setProperty(`--tp-${colour.dataset.part}`, colour.value);
-          const hex = colour.closest("[data-part-row]")?.querySelector("[data-part-hex]");
-          if (hex) hex.value = colour.value;
-        }
+
       });
       root.addEventListener("change", async event => {
         const field = event.target;
-        if (field.matches("[data-theme-sort]")) { await save("themeSort", field.value); return this.render(); }
-        if (field.matches("[data-theme-name]")) { await updateMine(this.state.editing, { name: field.value.trim().slice(0, 40) || T("Untitled") }); return this.render(); }
-        if (field.matches("input[type=color][data-part]")) { await updateMine(this.state.editing, { [field.dataset.part]: field.value }); return this.render(); }
+        if (field.matches("[data-theme-name]")) { const draft = this.#draft(); if (draft) draft.name = field.value.trim().slice(0, 40) || T("Untitled"); return this.render(); }
         if (field.matches("[data-part-hex]")) {
           const value = field.value.trim().startsWith("#") ? field.value.trim() : `#${field.value.trim()}`;
-          if (HEX.test(value)) await updateMine(this.state.editing, { [field.dataset.partHex]: value.toLowerCase() });
+          if (HEX.test(value)) await this.#setPart(field.dataset.partHex, value.toLowerCase());
           return this.render();
         }
-        if (field.matches("[data-font]")) { await updateMine(this.state.editing, { [field.dataset.font]: field.value }); return this.render(); }
-        if (await rowChange(field.closest("[data-set]"))) this.render();
+        if (field.matches("[data-type-font]")) { const draft = this.#draft(); if (draft) setType(draft, field.dataset.typeFont, "font", field.value); return this.render(); }
+        if (field.matches("[data-panel]")) { const draft = this.#draft(); if (draft) draft.panel = PANELS.includes(field.value) ? field.value : "parchment"; return this.render(); }
+        // A typed size: saved, or put back to what it was when it doesn't read as a size.
+        if (await rowChange(changedField(field))) this.render();
       });
       root.addEventListener("keydown", event => {
+        if (event.key === "Enter" && event.target.matches?.("[data-combo]")) { event.preventDefault(); event.target.blur(); return; }
         if (event.key !== "Escape") return;
-        if (this.state.menuFor) { event.stopPropagation(); this.state.menuFor = null; this.render(); }
+        if (this.state.combo) { event.stopPropagation(); this.state.combo = null; this.render(); }
+        else if (this.state.picking) { event.stopPropagation(); Object.assign(this.state, { picking: null, held: null }); this.render(); }
+        else if (this.state.menuFor || this.state.edMenu) { event.stopPropagation(); Object.assign(this.state, { menuFor: null, edMenu: false }); this.render(); }
         else if (event.target.closest("[data-theme-search]") && this.state.query) { event.stopPropagation(); Object.assign(this.state, { query: "", focusSearch: true }); this.render(); }
       });
+      // A row's description (Dec 9: "option a with a 5 second delay"): no (i); hover anywhere on the row and after five seconds
+      // its description shows in Foundry's tooltip beside the name. Leaving the row (or clicking it) calls it off.
+      const tipOff = () => {
+        clearTimeout(this.#tipTimer);
+        this.#tipTimer = null;
+        const shown = globalThis.game?.tooltip?.element;
+        if (this.#tipRow && shown && this.#tipRow.contains(shown)) game.tooltip.deactivate();
+        this.#tipRow = null;
+      };
+      root.addEventListener("pointerover", event => {
+        const tipRow = event.target.closest?.("[data-tip]");
+        if (!tipRow || tipRow === this.#tipRow) return;
+        tipOff();
+        this.#tipRow = tipRow;
+        this.#tipTimer = setTimeout(() => {
+          if (!tipRow.isConnected || this.#tipRow !== tipRow) return;
+          game.tooltip?.activate?.(tipRow.querySelector(".lb") ?? tipRow, { text: tipRow.dataset.tip, direction: "RIGHT" });
+        }, TIP_DELAY);
+      });
+      root.addEventListener("pointerout", event => {
+        if (this.#tipRow && !this.#tipRow.contains(event.relatedTarget)) tipOff();
+      });
+      root.addEventListener("pointerdown", () => { if (this.#tipRow) tipOff(); }, true);
       // hovering a card previews it; leaving the cards puts the preview back
       root.addEventListener("pointerover", event => {
         const card = event.target.closest("[data-theme-card]");
@@ -357,13 +777,53 @@ export function configClass() {
         delete preview.dataset.backName;
         delete preview.dataset.wasDark;
       });
+      // Picking a colour row: click it to pick, click its name again to let go; its colour controls only ever pick.
+      root.addEventListener("click", event => {
+        const row = event.target.closest("[data-part-row]");
+        if (!row || event.target.closest("[data-cpop]")) return;
+        const key = row.dataset.partRow;
+        this.#pickPart(this.state.part === key && !event.target.closest("input, button, select") ? null : key);
+      });
+      // Hovering any row of the editor dims what that part doesn't change; leaving the rows goes back to the picked part.
+      root.addEventListener("pointerover", event => {
+        const row = event.target.closest("[data-focus-row]");
+        if (row) this.#focus(row.dataset.focusRow);
+      });
+      root.addEventListener("pointerout", event => {
+        if (!event.target.closest?.("[data-focus-row]") || event.relatedTarget?.closest?.("[data-focus-row]")) return;
+        this.#focus(this.#pickedFocus());
+      });
+      // The colour picker: drag in the square or along the hue bar; the colour shows live and is saved when the drag ends.
       root.addEventListener("pointerdown", event => {
-        const part = event.target.closest("[data-part-row]");
-        if (!part) return;
-        this.state.part = part.dataset.partRow;
-        root.querySelectorAll("[data-part-row]").forEach(row => row.classList.toggle("on", row === part));
-        const label = root.querySelector("[data-part-label]");
-        if (label) label.textContent = part.querySelector(".nm")?.textContent ?? "";
+        const area = event.target.closest("[data-cp-sv], [data-cp-hue]");
+        if (!area || event.button !== 0) return;
+        event.preventDefault();
+        const pop = area.closest("[data-cpop]");
+        const held = { part: pop.dataset.cpop, h: +pop.dataset.h, s: +pop.dataset.s, v: +pop.dataset.v };
+        const hue = area.matches("[data-cp-hue]");
+        const clamp = n => Math.min(1, Math.max(0, n));
+        let hex = null;
+        const move = e => {
+          const r = area.getBoundingClientRect();
+          const x = clamp((e.clientX - r.left) / r.width);
+          if (hue) held.h = Math.round(x * 360) % 360;
+          else Object.assign(held, { s: x, v: 1 - clamp((e.clientY - r.top) / r.height) });
+          hex = this.#paintPicker(pop, held);
+        };
+        const up = async () => {
+          area.removeEventListener("pointermove", move);
+          area.removeEventListener("pointerup", up);
+          area.removeEventListener("pointercancel", up);
+          if (!hex) return;
+          this.state.held = { ...held };
+          await this.#setPart(held.part, hex);
+          this.render();
+        };
+        area.setPointerCapture?.(event.pointerId);
+        area.addEventListener("pointermove", move);
+        area.addEventListener("pointerup", up);
+        area.addEventListener("pointercancel", up);
+        move(event);
       });
       root.addEventListener("dragstart", rowDragStart);
       root.addEventListener("dragover", event => { if (event.target.closest?.("[data-fact]")) event.preventDefault(); });
@@ -378,8 +838,9 @@ export function openConfig(section = null) {
   const Window = configClass();
   instance ??= new Window();
   if (section) Object.assign(instance.state, { section, editing: null, menuFor: null, query: "" });
+  // Already open: bring it forward. Not yet open: Foundry puts a new window on top itself, and its element doesn't exist until the render finishes.
+  if (instance.rendered) instance.bringToFront?.();
   instance.render({ force: true });
-  instance.bringToFront?.();
   return instance;
 }
 
