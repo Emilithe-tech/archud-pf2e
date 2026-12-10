@@ -12,7 +12,7 @@
   ],
   "compatibility": {
     "minimum": "14",
-    "verified": "14"
+    "verified": "14.371"
   },
   "relationships": {
     "systems": [
@@ -39,11 +39,11 @@
     }
   ],
   "socket": true,
-  "url": "",
-  "manifest": "",
+  "url": "https://github.com/Emilithe-tech/archud-pf2e",
+  "manifest": "https://github.com/Emilithe-tech/archud-pf2e/releases/latest/download/module.json",
+  "download": "https://github.com/Emilithe-tech/archud-pf2e", 
   "license": "LICENSE",
   "readme": "",
   "bugs": "",
-  "changelog": "",
-  "protected": true
+  "changelog": ""
 }
