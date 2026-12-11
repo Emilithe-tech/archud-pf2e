@@ -13,7 +13,7 @@ import { WINDOW_ID } from "./windows.mjs";
 
 let acting = 0;
 
-/** This window. The same user can have Foundry open twice (Dec 10 testing: each window counted the other's rolls). */
+/** This window. The same user can have Foundry open twice. */
 const SESSION = WINDOW_ID;
 
 /** Run something the HUD counts itself; chat messages it makes meanwhile aren't counted again. */
@@ -49,7 +49,7 @@ export function messageCost(message, { item = message?.item ?? null, pf2eActions
   const options = optionsOf(message);
   if (context?.type === "attack-roll") {
     if (flags.origin?.type === "spell" || options.has("item:type:spell")) return null; // paid for when it was cast
-    // A bare spell attack roll (the hero's Spell attack, no spell): not a Strike (testing, Dec 10: it cost an action).
+    // A bare spell attack roll (the hero's Spell attack, no spell): not a Strike.
     if ((context.domains ?? []).includes("spell-attack-roll") || options.has("check:statistic:base:base-spellcasting")) return null;
     return { cost: { type: "action", actions: 1 }, attack: true };
   }
@@ -75,8 +75,8 @@ export function messageCost(message, { item = message?.item ?? null, pf2eActions
 }
 
 /**
- * A This turn entry for a roll made outside the HUD (Dec 1: Merisiel's Strike from her sheet didn't show there): what it
- * was, what it cost, the attack penalty it was rolled at and its result. Not one to save as a sequence (no HUD action).
+ * A This turn entry for a roll made outside the HUD: what it was, what it cost, the attack penalty it was rolled at and
+ * its result. Not one to save as a sequence (no HUD action).
  */
 export function outsideRecord(actor, message, spent, economy) {
   const item = message?.item ?? null;

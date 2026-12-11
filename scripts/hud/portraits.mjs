@@ -1,6 +1,6 @@
 /**
- * PF2e portraits and tokens are often a figure on a transparent background with lots of padding, so they look small
- * or off-centre in the HUD's frames. Measure each picture's opaque area once and crop the <img> to it with
+ * Portraits and tokens are often a figure on a transparent background with lots of padding, so they look small or
+ * off-centre in the HUD's frames. Measure each picture's opaque area once and crop the <img> to it with
  * object-view-box, so object-fit: cover fills the frame with the figure. Pictures without transparency are left alone.
  */
 const SELECTOR = ".ah-art > img, .ah-aimg, .ah-pimg img, .ah-minhero img, .ah-cart, .pt-pcard .pic, .ex-card .pic";
@@ -60,8 +60,8 @@ function measure(src) {
 }
 
 /**
- * A tall figure in a picture marked data-trim="upper" (the Party page's cards, board Round 44) keeps its upper part, head to
- * waist, instead of shrinking the whole body into the frame.
+ * A tall figure in a picture marked data-trim="upper" keeps its upper part, head to waist, instead of shrinking the
+ * whole body into the frame.
  */
 export function upperInsets(box, ratio, keep = 0.58) {
   if (!box) return box;

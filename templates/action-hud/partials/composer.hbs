@@ -69,7 +69,7 @@
         {{#if composer.stats}}
         <div class="ah-gxrows ah-scard pt-fb">
           <div class="pt-stats">{{#each composer.stats}}<span class="pt-stat" data-key="{{key}}" data-tooltip="{{title}}: {{value}}{{#if unit}} {{unit}}{{/if}}" data-tooltip-direction="UP"><i class="{{icon}}"></i><b>{{value}}</b>{{#if unit}}<small>{{unit}}</small>{{/if}}{{#if placed}}<span class="pt-statbtns"><button type="button" class="pt-ib" data-action="placeArea" data-tooltip="{{localize 'ARCHUD.ActionHud.PF2e.MoveArea'}}" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.MoveArea'}}"><i class="fa-solid fa-arrows-up-down-left-right"></i></button><button type="button" class="pt-ib" data-action="removeArea" data-tooltip="{{localize 'ARCHUD.ActionHud.PF2e.RemoveArea'}}" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.RemoveArea'}}"><i class="fa-solid fa-xmark"></i></button></span>{{/if}}</span>{{/each}}</div>
-          {{!-- live round 7: the rules text is in the Rules view (footer button), not under the rows --}}
+          {{!-- The rules text is in the Rules view (footer button), not under the rows. --}}
         </div>
         {{/if}}
         {{#if composer.summary}}<div class="ah-md"><span class="ah-lbl">{{localize "ARCHUD.ActionHud.Composer.WhatItDoes"}}</span><p>{{composer.summary}}</p></div>{{/if}}
@@ -99,9 +99,7 @@
         {{/if}}
 
         {{#if composer.partyCards}}
-        {{!-- Board Round 44 · 3 (Dec 4): a card per hero the page's full height — the picture with the name, class and Hero Points on
-              a dark plate and the conditions down its right edge, then HP and Sheet · Target · Pin. As many across as fit; the
-              rest a scroll away. --}}
+        {{!-- · 3: a card per hero the page's full height — the picture with the name, class and Hero Points on a dark plate and the conditions down its right edge, then HP and Sheet · Target · Pin. As many across as fit; the rest a scroll away. --}}
         <div class="pt-pcards" data-party-cards>
           {{#each composer.partyCards}}
           <div class="pt-pcard {{#if you}}you{{/if}} {{#if down}}down{{/if}}">
@@ -139,7 +137,7 @@
         {{/if}}
 
         {{#if composer.historyRows.length}}
-        {{!-- This turn as a table (Dec 1, Emily picked Round 18 C): the attack penalty only where there was one. --}}
+        {{!-- This turn as a table: the attack penalty only where there was one. --}}
         <table class="pt-htbl">
           <thead><tr><th></th><th>#</th><th>{{localize "ARCHUD.ActionHud.History.Action"}}</th><th>{{localize "ARCHUD.ActionHud.History.Cost"}}</th><th>{{localize "ARCHUD.ActionHud.History.AttackPenalty"}}</th><th>{{localize "ARCHUD.ActionHud.History.Result"}}</th><th></th></tr></thead>
           <tbody>
@@ -159,7 +157,7 @@
         {{/if}}
 
         {{#if composer.macroEdit}}{{#with composer.macroEdit}}
-        {{!-- A macro's edit mode (Dec 7, board Round 61): the table first; a step clicked or New opens the list beside its own rows. Rows drag whole. --}}
+        {{!-- A macro's edit mode: the table first; a step clicked or New opens the list beside its own rows. Rows drag whole. --}}
         {{#if split}}
         <div class="pt-medit split">
           <div class="pt-msteps" data-mc-list data-mc-scroll="list">
@@ -199,7 +197,7 @@
         {{/if}}
         {{/with}}{{/if}}
         {{#if composer.macroRows.length}}
-        {{!-- A macro's steps before it runs (Dec 7): the Action History's table, without its choices. Scrolls when long. --}}
+        {{!-- A macro's steps before it runs: the Action History's table, without its choices. Scrolls when long. --}}
         <div class="pt-mview" data-mc-scroll="view">
         <table class="pt-htbl pt-mtbl">
           <thead><tr><th>#</th><th>{{localize "ARCHUD.ActionHud.History.Action"}}</th><th>{{localize "ARCHUD.ActionHud.History.Cost"}}</th></tr></thead>

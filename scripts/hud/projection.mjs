@@ -1,7 +1,4 @@
-/**
- * The Action HUD's render context from live PF2e data, in the shapes Veilrunner's HUD templates expect
- * (hero, party, cards, rail, target). Synchronous: spell lists are collected first and passed in.
- */
+/** Synchronous: spell lists are collected first and passed in. */
 import { SAVE_KEYS, number } from "./constants.mjs";
 import { evaluateActionAvailability, resolvedCost } from "./availability.mjs";
 import { FAVORITE_FILTERS, HUD_TABS, HUD_TIMING_FILTERS, OPEN_SEARCH_TABS, allActions, hudKindOf, hudTabActions, hudTimingOf, isRecallKnowledgeAction, spellGroupOf, spellGroups } from "./catalog.mjs";
@@ -24,7 +21,7 @@ import { turnOrder } from "./party.mjs";
 import { dyingContext } from "./dying.mjs";
 
 export const HOTKEY_CARDS = 10;
-const CARD_MIN_WIDTH = 119; // the cards' width in the grid (board round 4: 119px tiles)
+const CARD_MIN_WIDTH = 119; // The cards' width in the grid
 const CARD_GAP = 7;
 const CARD_ROWS = 2;
 
@@ -81,7 +78,7 @@ export function heroGauges(actor) {
   const focus = focusPoints(actor);
   const hero = heroPoints(actor);
   const layers = [{ ...poolRow("health", "ARCHUD.ActionHud.Pools.health", hp, { layer: true, extra: hp.temp, extraKind: "temp" }), icon: "fa-solid fa-heart" }];
-  // "Raised" became "Shield" on the design board (round 1): the bar is the shield's HP either way.
+  // The bar is the shield's HP either way.
   if (shield) layers.push({ ...poolRow("shields", P("Shield"), shield, { layer: true }), icon: "fa-solid fa-shield-halved" });
   const pools = focus ? [poolRow("mana", "ARCHUD.ActionHud.Pools.focus", focus)] : [];
   const resolve = hero ? {
@@ -98,8 +95,8 @@ function conditionIcons(actor) {
 }
 
 /**
- * The hero's sidebar defenses (design board rounds 2–4): the AC shield and the three saves to roll, then Perception
- * (with a secret roll), the class DC and the spellcasting check, as the character sheet's sidebar shows them.
+ * The hero's sidebar defenses: the AC shield and the three saves to roll, then Perception (with a secret roll), the
+ * class DC and the spellcasting check, as the character sheet's sidebar shows them.
  */
 function heroDefenses(actor) {
   const ac = armorClass(actor);
@@ -125,7 +122,6 @@ export function heroContext(actor) {
   return {
     id: actor.id, name: actor.name, nameLong: String(actor.name ?? "").length > 14,
     art: actorArt(actor, actorToken(actor)),
-    // Round 16 (Emily: "move the level # back to below the name in this format Level (var) (Species var) (class variable)"):
     // "Level 3 Human Fighter" — PF2e's ancestry is the species; a creature without one reads "Level 5".
     subtitle: [level === null || level === undefined ? "" : F("ARCHUD.ActionHud.Hero.Level", { level }), ancestry, className].filter(Boolean).join(" "), level,
     conditions: conditionIcons(actor),
@@ -154,8 +150,7 @@ export function partyContext(actor, { open = false, pins = [], composerMemberId 
   });
   const ordered = [...members].sort((a, b) => (b.down - a.down) || (b.alert - a.alert));
   const pinned = ordered.filter(member => member.pinned);
-  // The whole party in a list above the hero while open. Pinned members sit on top of the composer area (live round 7,
-  // Emily: "pinned party members are supposed to on top of the composer area when pinned").
+  // The whole party in a list above the hero while open. Pinned members sit on top of the composer area.
   const row = member => ({ ...member, hp: member.numbers[0]?.value ?? "", share: member.bars[0]?.share ?? 0 });
   const list = open ? ordered.map(row) : [];
   return { open, count: members.length, members: ordered, list, pins: pinned.map(row), strip: [], pinned: pinned.length,
@@ -252,18 +247,18 @@ export function cardView(actor, action, index, economy) {
     view.mapStep = L(P(`Attack${Math.min(mapIndex(economy), 2) + 1}`));
     const strike = strikesOf(owner).find(entry => entry.item?.id === action.itemId && entry.slug === action.strikeSlug);
     const rounds = loadedRounds(strike?.ammunition);
-    // A weapon that can't fire keeps its MAP label; "Not loaded" is a warning strip on the art (design board rounds 3–4).
+    // A weapon that can't fire keeps its MAP label; "Not loaded" is a warning strip on the art.
     if (strike?.ammunition?.requiresReload && rounds.capacity && !rounds.count) view.notLoaded = L(P("NotLoaded"));
     view.detail = null;
   }
-  // Cards whose only picture is PF2e's generic action-cost icon drop it (round 3).
+  // Cards whose only picture is PF2e's generic action-cost icon drop it.
   view.genericIcon = /systems\/pf2e\/icons\/actions\//.test(img);
   // A url() in a custom property resolves against the stylesheet that reads it (styles/), not the page: make it rooted.
   view.artUrl = rootedUrl(view.img ?? img);
-  // A spell's uses as pips, like Hero Points (round 1).
+  // A spell's uses as pips, like Hero Points.
   const uses = action.kind === "spell" && !action.isCantrip ? action.castOptions?.find(option => option.usable)?.uses : null;
   if (uses && whole(uses.max) <= 6) view.slots = Array.from({ length: whole(uses.max) }, (_, index) => ({ on: index < whole(uses.value) }));
-  // A spell that takes 1 to 3 actions (Heal) shows the range of glyphs (round 3).
+  // A spell that takes 1 to 3 actions (Heal) shows the range of glyphs.
   if (action.cost?.variable && number(action.cost.max) > number(action.cost.min)) view.costRange = { min: { actions: true, count: number(action.cost.min) }, max: { actions: true, count: number(action.cost.max) } };
   return view;
 }
@@ -288,14 +283,14 @@ function pageOf(list, state = {}) {
   const page = Math.max(0, Math.min(pages.length - 1, number(state.page)));
   return { cards: pages[page], total: list.length, page, pages: pages.length, paged: pages.length > 1, columns,
     pageLabel: F("ARCHUD.ActionHud.Cards.Page", { page: page + 1, pages: pages.length }), empty: !list.length,
-    // Dec 2 (Emily picked board Round 33 · 2): a scrollbar beside the cards; the thumb is this page's share of the list.
+    // A scrollbar beside the cards; the thumb is this page's share of the list.
     pageTip: F("ARCHUD.ActionHud.Cards.PageOf", { page: page + 1, pages: pages.length }),
     pageList: pages.map((_, index) => ({ index, on: index === page, label: F("ARCHUD.ActionHud.Cards.PageOf", { page: index + 1, pages: pages.length }) })),
     lastPage: page >= pages.length - 1,
     thumb: { top: Math.round(page / pages.length * 1000) / 10, height: Math.round(1000 / pages.length) / 10 } };
 }
 
-/* ---------- the Proficiencies tab (design board round 5): every skill and Lore as a check to roll ---------- */
+/* --------- the Proficiencies tab: every skill and Lore as a check to roll ----------. */
 
 const RANK_COLOURS = Object.freeze(["#424242", "#171f69", "#3c005e", "#664400", "#5e0000"]);
 const RANK_NAMES = Object.freeze(["untrained", "trained", "expert", "master", "legendary"]);
@@ -340,7 +335,7 @@ export function cardsContext(actor, actions, state, preferences, economy) {
     return pageOf(saved, state);
   }
   const spellRank = spellGroups(actions).includes(state.spellRank) ? state.spellRank : "all";
-  // Skills, Feats, Items, Macros: no Action / Reaction / Free filter, the search always open (OPEN_SEARCH_TABS, Dec 7).
+  // Skills, Feats, Items, Macros: no Action / Reaction / Free filter, the search always open.
   const open = OPEN_SEARCH_TABS.includes(tab);
   const favorite = FAVORITE_FILTERS.includes(state.favFilter) ? state.favFilter : "all";
   const listed = hudTabActions(actions, { tab, timing: open ? "all" : state.timing, favorite, spellRank, query: state.searchOpen || open ? state.query : "", pins: preferences.pins, recent: preferences.recent });
@@ -373,9 +368,8 @@ export function turnContext(actor) {
 }
 
 /**
- * The turn bar's middle while an activity is in progress: a note of what it still gives and on what condition. Nothing to
- * press: the HUD charges nothing for those actions and drops the note by itself (Emily, Dec 3: "as a conditional
- * disclaimer - but the hud takes care of everything automatically").
+ * The turn bar's middle while an activity is in progress: a note of what it still gives and on what condition. Nothing
+ * to press: the HUD charges nothing for those actions and drops the note by itself.
  */
 const B = key => `ARCHUD.ActionHud.Bundle.${key}`;
 /** What an activity holds, each piece with its condition in a few words ("if an enemy is in reach"). */
@@ -432,12 +426,12 @@ export function economyContext(actor) {
 }
 
 export function tabsContext(actions, state, preferences) {
-  // A creature's first tab is All (the GM's creature panel, board rounds 20–33) instead of Favorites.
+  // A creature's first tab is All instead of Favorites.
   if (isCreature(state.actor)) {
     return [{ id: "all", icon: "fa-solid fa-layer-group", label: "ARCHUD.ActionHud.Tabs.all", count: creatureCount(state.actor), active: state.tab === "all", empty: !creatureCount(state.actor), end: false, first: true },
       ...tabsFor(actions, state, preferences).filter(tab => tab.id !== "favorites")];
   }
-  // …and a character's too (board Round 40): everything it can do in one place, Favorites right after it.
+  // …and a character's too: everything it can do in one place, Favorites right after it.
   const count = allActions(actions).length;
   return [{ id: "all", icon: "fa-solid fa-layer-group", label: "ARCHUD.ActionHud.Tabs.all", count, active: state.tab === "all", empty: !count, end: false, first: true },
     ...tabsFor(actions, state, preferences)];
@@ -465,7 +459,7 @@ export function timingContext(state, actions = []) {
     return [{ id: "all", label: "ARCHUD.ActionHud.Timing.all", active: current === "all", action: "setSpellRank" },
       ...groups.map(group => ({ id: group, label: label(group), active: current === group, action: "setSpellRank" }))];
   }
-  if (state.tab === "favorites") {  // Recent or Favorited instead of Action / Reaction / Free (Dec 7)
+  if (state.tab === "favorites") {  // Recent or Favorited instead of Action / Reaction / Free.
     const current = FAVORITE_FILTERS.includes(state.favFilter) ? state.favFilter : "all";
     const icons = { recent: "fa-solid fa-clock-rotate-left", favorited: "fa-solid fa-star" };
     return FAVORITE_FILTERS.map(id => ({ id, label: id === "all" ? "ARCHUD.ActionHud.Timing.all" : `ARCHUD.ActionHud.Favorites.${id}`, active: current === id, action: "setFavFilter", icon: icons[id] ?? "" }));
@@ -487,8 +481,8 @@ export function targetContext(actor, presentation, token) {
     ...(presentation.saves ?? []).map(save => ({ key: save.key, label: L(P(`Saves.${save.key}`)), value: save.known ? signed(save.value) : unknown, known: save.known }))
   ];
   const iwr = (presentation.iwrRows ?? []).map(row => ({ key: row.key, label: L(P(`Iwr.${row.key}`)), known: row.known, text: row.known ? (row.entries.length ? row.entries.join(", ") : L(P("None"))) : unknown }));
-  // The sidebar layout (design board round 2): the AC shield and the saves, then the IWR rows as the sheet's tags.
-  // Not known yet reads "?" as it does in Intel; a dash read as "none" to a player (testing, Dec 10).
+  // The sidebar layout: the AC shield and the saves, then the IWR rows as the sheet's tags. Not known yet reads "?" as
+  // it does in Intel; a dash read as "none" to a player.
   const defense = {
     ac: stats[0].known ? String(stats[0].value) : unknown,
     saves: stats.slice(1).map(stat => ({ label: L(P(`SaveName.${stat.key}`)), value: stat.known ? stat.value : unknown, unk: !stat.known }))
@@ -533,7 +527,7 @@ export function buildHudContext(actor, state = {}, { spellData = [] } = {}) {
   const planned = preferences.prepared.filter(entry => !entry.combatId || entry.combatId === combatId);
   const recall = actions.find(action => isRecallKnowledgeAction(action) && !action.actorUuid) ?? null;
   const turn = turnContext(actor);
-  // Round 53 · 2: while dying, dying and wounded with Heroic Recovery and the recovery check, where the saves are.
+  // · 2: while dying, dying and wounded with Heroic Recovery and the recovery check, where the saves are.
   const hero = heroContext(actor);
   hero.dying = dyingContext(actor, { recovery: state.recovery ?? null, turn });
   hero.down = Boolean(hero.dying) || (hitPoints(actor).max > 0 && hitPoints(actor).value <= 0);

@@ -1,7 +1,7 @@
 /**
- * The HUD's chat (ported from Veilrunner): Foundry's messages as condensed two-line entries, opened in place, with
- * Foundry's own card one click away. PF2e checks show their degree of success when PF2e lets the player see it, and
- * damage rolls show their total and types.
+ * The HUD's chat: Foundry's messages as condensed two-line entries, opened in place, with Foundry's own card one click
+ * away. checks show their degree of success when PF2e lets the player see it, and damage rolls show their total and
+ * types.
  */
 import { MODULE_ID, number } from "./constants.mjs";
 

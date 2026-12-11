@@ -1,6 +1,5 @@
 /**
  * How the Action HUD sorts PF2e actions into the rail's tabs, the timing filter, and the card kinds.
- * Same shape as Veilrunner's hud-catalog (tabs, filter, kind label), with PF2e's categories.
  */
 
 export const HUD_TABS = Object.freeze([
@@ -17,8 +16,7 @@ export const HUD_TABS = Object.freeze([
   Object.freeze({ id: "macros", icon: "fa-solid fa-terminal" })
 ]);
 
-/** Tabs whose search bar is always open, with no Action / Reaction / Free filter (Dec 7, Emily: "remove the filter for action reaction
- * and free just have it be a open search bar for macros", then "same thing with items - skills & Feats - open search bar"). */
+/** Tabs whose search bar is always open, with no Action / Reaction / Free filter. */
 export const OPEN_SEARCH_TABS = Object.freeze(["skills", "feats", "items", "macros"]);
 
 export const HUD_TIMING_FILTERS = Object.freeze(["all", "actions", "reactions", "free"]);
@@ -72,7 +70,7 @@ export function matchesTimingFilter(action, filter = "all") {
   return true;
 }
 
-/** The card's kind, which sets its colour stripe and label. Reuses Veilrunner's kind names so its stylesheet applies. */
+/** The card's kind, which sets its colour stripe and label. */
 export function hudKindOf(action) {
   if (isMacro(action)) return "macro";
   if (hudTimingOf(action) === "reaction") return "reaction";
@@ -109,7 +107,6 @@ export function isRecallKnowledgeAction(action) {
   return action?.actionSlug === "recall-knowledge";
 }
 
-/** Favorites' filter (Dec 7, Emily: "favorites should update based off (recent) or favorited - example has strikes and skills"). */
 export const FAVORITE_FILTERS = Object.freeze(["all", "recent", "favorited"]);
 
 /** Actions in one tab, filtered by timing (or, on Favorites, by recent / favorited) and an optional search inside that tab. */

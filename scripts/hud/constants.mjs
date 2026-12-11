@@ -26,8 +26,9 @@ export const REVEAL_MODES = Object.freeze({
   MECHANIC: "mechanic"
 });
 
-/** What players see of a creature's health (board Round 62, Dec 9: "Health indication (should be drop down - always hidden - always
- *  approximate - reveal with intel - always visible)"). Reveal with intel: the health band until Hit Points is revealed, then exact. */
+/**
+ * What players see of a creature's health. Reveal with intel: the health band until Hit Points is revealed, then exact.
+ */
 export const HEALTH_INDICATION = Object.freeze({ HIDDEN: "hidden", APPROXIMATE: "approximate", INTEL: "intel", VISIBLE: "visible" });
 export const HEALTH_INDICATION_LABELS = Object.freeze({
   hidden: "ARCHUD.Settings.Health.hidden", approximate: "ARCHUD.Settings.Health.approximate", intel: "ARCHUD.Settings.Health.intel", visible: "ARCHUD.Settings.Health.visible"
@@ -75,7 +76,7 @@ export const DEFAULT_HEALTH_BANDS = Object.freeze([
 /** Conditions that leave a creature unable to act at all. */
 export const INCAPACITATING_CONDITIONS = Object.freeze(["unconscious", "paralyzed", "petrified"]);
 
-/** PF2e system actions that are movement: with movement tracking on, the token's path pays for these. */
+/** System actions that are movement: with movement tracking on, the token's path pays for these. */
 export const TRACKED_MOVEMENT_ACTIONS = Object.freeze(["stride", "step"]);
 
 /** Same character map as the PF2e system's getActionGlyph, for the Pathfinder2eActions font. */

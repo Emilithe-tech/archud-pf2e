@@ -36,7 +36,7 @@
     <div class="ah-plate"><strong>{{#if initiative.rolled}}{{localize "ARCHUD.ActionHud.Initiative.Rolled"}}{{else}}{{localize "ARCHUD.ActionHud.Initiative.Unrolled"}}{{/if}}</strong>{{#if initiative.rolled}}<span>{{initiative.phase}}</span>{{/if}}</div>
   </div>
   {{else if targetList}}
-  {{!-- Several targets (design board round 7): a list, with what the last Strike did to each; a row opens that creature. --}}
+  {{!-- Several targets: a list, with what the last Strike did to each; a row opens that creature. --}}
   <div class="pt-tlist">
     <div class="pt-thead">{{localize "ARCHUD.ActionHud.PF2e.Targets"}}<span>{{targetList.count}}</span><button type="button" data-action="clearTargets">{{localize "ARCHUD.ActionHud.PF2e.Clear"}}</button></div>
     <div class="pt-trows">{{#each targetList.rows}}<button type="button" class="pt-trow {{#if aim}}aim{{/if}}" data-action="focusTarget" data-token-id="{{id}}" data-tooltip="{{name}}" data-tooltip-direction="LEFT"><img class="pt-port" src="{{img}}" alt=""><span class="pt-tname"><b>{{name}}</b><small>{{band}}</small></span><span class="pt-tres">{{#if hasDeg}}<span class="{{degCls}}">{{degLabel}}</span>{{/if}}{{amount}}</span><i class="fa-solid fa-chevron-right pt-tgo"></i></button>{{/each}}</div>
@@ -58,7 +58,7 @@
     <div class="ah-plate"><strong {{#if targetView.nameLong}}class="long"{{/if}}>{{targetView.name}}</strong><span>{{targetView.subtitle}}</span></div>
   </div>
   {{else}}
-  {{!-- Dec 4, 16:57 (Emily): no "Target a token…" line; the crosshairs and "No target" say it --}}
+  {{!-- No "Target a token…" line; the crosshairs and "No target" say it. --}}
   <div class="ah-side"></div>
   <div class="ah-art empty"><i class="fa-solid fa-crosshairs"></i><div class="ah-plate"><strong>{{localize "ARCHUD.ActionHud.TargetPanel.None"}}</strong></div></div>
   {{/if}}

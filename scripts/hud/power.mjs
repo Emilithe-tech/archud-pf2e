@@ -1,12 +1,8 @@
 /**
- * ArcHUD's one button (design board Round 54; Emily, Dec 6: "the settings menu which would double as an activate and disable the
- * hud. I want it so if the players left click its enable/disable and right click to open the settings", then "#1 but in the 2nd
- * columnn" and "A - use the 2 swords instead of a custom icon also the A should be capitalised in ArcHUD").
- *
- * A toggle tool under the Tokens layer's tools in Foundry's scene controls, Foundry's fa-swords. Left-click turns ArcHUD on or off
- * for this player (client setting `enabled`): off means no combat HUD and no exploration bar. Right-click opens ArcHUD's settings
- * window (config.mjs). The quick menu that used to open beside the button is gone (Emily, Dec 7: "I also want to remove the
- * intermediary menu"); the window's sections are built from the rows here.
+ * ArcHUD's one button. A toggle tool under the Tokens layer's tools in Foundry's scene controls, Foundry's fa-swords.
+ * Left-click turns ArcHUD on or off for this player (client setting `enabled`): off means no combat HUD and no
+ * exploration bar. Right-click opens ArcHUD's settings window (config.mjs). The quick menu that used to open beside the
+ * button is gone; the window's sections are built from the rows here.
  */
 import { DEFAULT_RECALL_ORDER, HEALTH_INDICATION_LABELS, MODULE_ID, REVEAL_MODES, REVEAL_MODE_LABELS, setting } from "./constants.mjs";
 import { HEIGHT_PRESETS, SCALE_PRESETS, heightPct, heightPx, heightText, parseHeight, parseScale, scaleOf } from "./sizes.mjs";
@@ -104,7 +100,7 @@ function heightRow(key, open, { windowHeight = globalThis.innerHeight || 1080, s
   const stored = setting(key, "326");
   const height = parseHeight(stored) ?? { unit: "px", value: 326 };
   const px = heightPx(stored, { windowHeight, scale }), pct = heightPct(stored, { windowHeight, scale });
-  // the list is in percent of the window, with the pixels beside each (Dec 9: "value in the drop down should main the percent")
+  // The list is in percent of the window, with the pixels beside each.
   const options = HEIGHT_PRESETS.map(p => ({ value: `${p}%`, label: `${p}%`, px: `${heightPx(`${p}%`, { windowHeight, scale })} px`,
     on: height.unit === "%" ? height.value === p : false }));
   return row(key, "combo", height.unit === "%" ? { text: String(height.value), unit: "%", alt: `${px} px`, options, open }
@@ -112,9 +108,8 @@ function heightRow(key, open, { windowHeight = globalThis.innerHeight || 1080, s
 }
 
 /**
- * Every section's rows, by id (the settings window shows one section at a time). Display (board Round 62, Dec 9: "the term needs
- * to be changed to Display and will be layout show and rolls") holds what Layout, Show and Rolls held, in three groups; each of its
- * rows says which group it starts (head).
+ * Every section's rows, by id (the settings window shows one section at a time). Display holds what Layout, Show and
+ * Rolls held, in three groups; each of its rows says which group it starts (head).
  */
 export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo = null, windowHeight, scale } = {}) {
   const layout = String(setting("playerAllLayout", "rows"));
@@ -128,7 +123,7 @@ export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo =
       { ...scaleRow(combo === "actionHudScale"), ...head("layout", "fa-table-cells") },
       heightRow("panelMin", combo === "panelMin", sizes),
       heightRow("panelHeight", combo === "panelHeight", sizes),
-      // All tab layout as pictures (Dec 9: "Rows - badges - Cards - two column")
+      // All tab layout as pictures
       row("playerAllLayout", "pics", { options: ALL_LAYOUTS.map(value => ({ value, label: S(`Layout.${value}`), on: value === layout })) }),
       { ...toggle("autoShow"), ...head("show", "fa-eye") },
       toggle("exploreBar"),
@@ -137,16 +132,15 @@ export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo =
       toggle("autoRollStrikeDamage"), toggle("autoPlaceAbilityArea"), toggle("autoRollAbilityDamage")
     ]
   };
-  // The Game Master's (board Round 62, Dec 9: "I think splitting it between automation and game settings would work better"): what
-  // ArcHUD does by itself, and the table's rules and what players see, with the names Emily gave Game settings' rows. Rows a reveal
-  // mode doesn't use: Recall Knowledge's two show only with it; a whisper for another mode is dimmed and says which it's for; Health
-  // indication hides with Always shown (players see everything).
+  // Rows a reveal mode doesn't use: Recall Knowledge's two show only with it; a whisper for another mode is dimmed and
+  // says which it's for; Health indication hides with Always shown (players see everything).
   if (gm) {
     const only = want => mode === want ? null : format("OnlyWith", { mode: REVEAL_MODE_LABELS[want] });
     const health = String(setting("healthIndication", "intel"));
     Object.assign(out, {
       auto: [
         { ...toggle("countOutsideRolls"), ...head("actions", "fa-diamond") }, toggle("trackMovement"), toggle("trackBundles"),
+        { ...toggle("autoApplyDamage"), ...head("damage", "fa-burst") },
         { ...toggle("autoDying"), ...head("dying", "fa-heart-crack") },
         { ...toggle("announceReveals"), ...head("reveals", "fa-comment-dots"), off: only(REVEAL_MODES.RECALL) },
         { ...toggle("announceMechanicReveals"), off: only(REVEAL_MODES.MECHANIC) }
@@ -155,8 +149,7 @@ export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo =
         { ...toggle("enforceEconomy"), ...head("actions", "fa-diamond") },
         { ...row("revealMode", "select", { options: Object.entries(REVEAL_MODE_LABELS).map(([value, label]) => ({ value, label, on: value === mode })) }), ...head("intel", "fa-brain") },
         ...(mode === REVEAL_MODES.RECALL ? [
-          // its own window (Dec 9: "The recall reveal order I would make that a button that pops up a new window", "it should just be
-          // an elevated button nothing special")
+          // Its own window
           row("recallOrder", "button", { button: S("ChangeOrder"), action: "orderOpen" }),
           row("recallCriticalFacts", "number", { min: 1, max: 5, value: Number(setting("recallCriticalFacts", 2)) || 2 })
         ] : []),

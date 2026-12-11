@@ -442,6 +442,8 @@
         "Suggested": "The GM's suggested skill",
         "Healing": "Healing",
         "ApplyDamage": "Apply damage",
+        "ApplyNoGm": "No GM is here to apply the damage.",
+        "ApplyNoAnswer": "The GM couldn't apply the damage.",
         "ApplyHealing": "Apply healing",
         "Applied": "Applied",
         "PartyKnows": "Party knows",
@@ -665,6 +667,13 @@
         "Change": "Dying {from} → {to}",
         "ChangeDead": "Dying {from} → dead"
       },
+      "Incoming": {
+        "FlagLabel": "Incoming damage: {total}",
+        "Of": "{index} of {count}",
+        "Damage": "Damage",
+        "Close": "Back to the flag",
+        "Failed": "Couldn't apply the damage."
+      },
       "Macro": {
         "NoPermission": "You can't make script macros in this world.",
         "NoActor": "None of this macro's actions are on a character you own.",
@@ -809,6 +818,7 @@
         "countOutsideRolls": "Count rolls made outside the HUD",
         "trackMovement": "Moving a token spends Strides",
         "trackBundles": "Activities pay for their actions",
+        "autoApplyDamage": "Apply damage automatically",
         "autoDying": "Apply Dying at 0 HP",
         "revealMode": "Information reveal method",
         "recallOrder": "Recall Knowledge reveal order",
@@ -834,6 +844,7 @@
         "countOutsideRolls": "Strikes, actions and spells used from the sheet or a chat card spend actions and advance MAP",
         "trackMovement": "One action per Speed of distance; Stride and Step leave the action list",
         "trackBundles": "Flurry of Blows, Sudden Charge…: the Strikes and Strides inside spend nothing more",
+        "autoApplyDamage": "A hit's damage goes on the creature it hit as it's rolled, with no flag on that creature's portrait; Shield Block and reactions are left to the table",
         "autoDying": "Unconscious and Dying 1 (2 on a critical) plus Wounded; healing ends it",
         "revealMode": "What players see about creatures they target; allies and party members are always fully visible",
         "recallOrder": "The order successes on Recall Knowledge reveal facts",
@@ -1018,6 +1029,7 @@
         "show": "Auto-Display ArcHUD",
         "rolls": "Combat rolls",
         "actions": "Actions",
+        "damage": "Damage",
         "dying": "Dying",
         "reveals": "Reveals",
         "intel": "Target intel"

@@ -1,7 +1,4 @@
-{{!-- One row of ArcHUD's settings window (a section's rows come from power.mjs sectionRows). No (i): hover the row and its
-     description shows after five seconds (board Round 62, Dec 9: "all the little (i) looks to much", "option a with a 5 second
-     delay"). A row that starts a group (Display's Layout, Auto-Display ArcHUD, Combat rolls) has its heading above it. A row the chosen reveal mode
-     doesn't use is dimmed and says which mode it's for (off); a button row opens a window of its own (the reveal order). --}}
+{{!-- One row of ArcHUD's settings window (a section's rows come from power.mjs sectionRows). No (i): hover the row and its description shows after five seconds. A row that starts a group (Display's Layout, Auto-Display ArcHUD, Combat rolls) has its heading above it. A row the chosen reveal mode doesn't use is dimmed and says which mode it's for (off); a button row opens a window of its own (the reveal order). --}}
 {{#if head}}<h4 class="acf-sh"><i class="fa-solid {{head.icon}}"></i>{{head.label}}</h4>{{/if}}
 <div class="asm-row {{#if (eq kind "pics")}}tall{{/if}} {{#if off}}off{{/if}}" data-row="{{key}}" {{#if min}}data-min="{{min}}" data-max="{{max}}"{{/if}} data-tip="{{tip}}">
   <span class="lb">{{label}}{{#if off}}<small class="asm-for">{{off}}</small>{{/if}}</span>

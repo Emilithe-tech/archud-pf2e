@@ -1,10 +1,7 @@
 /**
- * ArcHUD's hotkeys, set right in its settings window (board Round 62, Dec 9: "hotkeys should be editable in settings instead of
- * having to go to control settings. they also need to be more descriptive than "use a card" like hotkey 1 etc"; style 1, a key in a
- * box like Display's, with Clear and Cancel while one is being set).
- *
- * The keys are Foundry's own keybindings (saved by game.keybindings.set, so Configure Controls shows the same), registered once from
- * HOTKEYS: General (Turn ArcHUD on or off, Close the composer), then Hotkey 1 to Hotkey 10.
+ * ArcHUD's hotkeys, set right in its settings window. The keys are Foundry's own keybindings (saved by
+ * game.keybindings.set, so Configure Controls shows the same), registered once from HOTKEYS: General (Turn ArcHUD on or
+ * off, Close the composer), then Hotkey 1 to Hotkey 10.
  */
 
 import { MODULE_ID } from "./constants.mjs";

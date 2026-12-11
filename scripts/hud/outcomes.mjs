@@ -1,7 +1,7 @@
 /**
- * What happens after the composer acts (design board rounds 7–12): a Strike's result and the damage it calls for, a
- * weapon's ability toggles, and an area spell's burst, the creatures in it, their saves and what each one takes.
- * Rolls still go through PF2e and post its own chat cards; this only reads them back for the composer.
+ * What happens after the composer acts: a Strike's result and the damage it calls for, a weapon's ability toggles, and
+ * an area spell's burst, the creatures in it, their saves and what each one takes. Rolls still go through PF2e and post
+ * its own chat cards; this only reads them back for the composer.
  */
 import { MODULE_ID, number } from "./constants.mjs";
 import { composerEvent } from "./execution.mjs";
@@ -10,7 +10,6 @@ import { immunitiesWeaknessesResistances } from "./pf2e.mjs";
 const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 const P = key => `ARCHUD.ActionHud.PF2e.${key}`;
 
-/** PF2e's degree index (0 critical failure … 3 critical success) as the board's short ids. */
 export const DEGREES = Object.freeze(["cf", "f", "s", "cs"]);
 const OUTCOME_IDS = Object.freeze({ criticalFailure: "cf", failure: "f", success: "s", criticalSuccess: "cs" });
 export const degreeId = value => typeof value === "number" ? DEGREES[value] ?? null : OUTCOME_IDS[value] ?? (DEGREES.includes(value) ? value : null);
@@ -87,9 +86,9 @@ export function breakdownTags(flavor, isGM = Boolean(globalThis.game?.user?.isGM
 }
 
 /**
- * A damage roll as the result card shows it, like PF2e's chat card (live round 7, Emily: "this should be showing like the
- * chat card - icons where appropriate and a breakdown"): each instance's formula with its type's icon and the dice it
- * rolled, and the breakdown tags from the chat message. Dice and tags follow PF2e's own rule for who may see them.
+ * A damage roll as the result card shows it, like PF2e's chat card: each instance's formula with its type's icon and
+ * the dice it rolled, and the breakdown tags from the chat message. Dice and tags follow PF2e's own rule for who may
+ * see them.
  */
 export async function damageDetail(roll, message = null) {
   if (!roll) return null;
@@ -131,9 +130,8 @@ export async function withMessage(work, test) {
 }
 
 /**
- * Whether the player can spend a Hero Point to reroll this check (live round 7, Emily: "players need to be able to use
- * hero points to reroll their previous roll"): PF2e's own rule — a character with a Hero Point left, the check not
- * already rerolled, and a message this user may reroll.
+ * Whether the player can spend a Hero Point to reroll this check: PF2e's own rule — a character with a Hero Point left,
+ * the check not already rerolled, and a message this user may reroll.
  */
 export function heroRerollable(messageId, actor) {
   const message = messageId ? globalThis.game?.messages?.get?.(messageId) : null;
@@ -180,9 +178,9 @@ const escape = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * change every attack or its damage. Labels drop the item's name ("Smoking Sword — Stoke Flames" → "Stoke Flames").
  */
 /**
- * A toggle in the "all" domain (a feat's or an effect's) shows on a weapon only when its own item has a rule, switched by
- * it, that changes an attack or its damage. Dec 1 (Emily: "merisiel is having a player abilities show when using a
- * weapon"): the rogue's Trap Finder ("searching for traps") only changes Perception, saves and AC against traps.
+ * A toggle in the "all" domain (a feat's or an effect's) shows on a weapon only when its own item has a rule, switched
+ * by it, that changes an attack or its damage. the rogue's Trap Finder ("searching for traps") only changes Perception,
+ * saves and AC against traps.
  */
 const STRIKE_SELECTOR = /attack|damage|strike/i;
 function changesStrikes(actor, toggle) {

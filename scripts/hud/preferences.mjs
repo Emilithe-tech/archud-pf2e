@@ -14,10 +14,7 @@ function uniqueStrings(values, limit = 60) {
 const ONE_OFF = new Set(["twice", "bonus", "secret", "aux", "auxSelection", "reload"]);
 
 /** Remembered composer choices without the one-off ones (older saves may still hold them). */
-/**
- * A Strike's Multi-attack step follows the turn's MAP, so it's never remembered either (Emily, Dec 1: "there is an issue
- * with MAP tracking" — after a first Strike the Scimitar reopened on "+4 First / No MAP" while the turn was at MAP −5).
- */
+/** A Strike's Multi-attack step follows the turn's MAP, so it's never remembered either. */
 const isStrikeId = id => String(id ?? "").startsWith("strike:");
 const keepFor = actionId => ([key]) => !ONE_OFF.has(key) && !(key === "variant" && isStrikeId(actionId));
 

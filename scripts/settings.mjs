@@ -77,7 +77,7 @@ export function registerSettings() {
   register("gmIntelOnClick", {
     name: "Auto open Intel when clicking an NPC actor",
     hint: "Select an enemy's token to see and reveal what the party knows about it, without targeting it. Not on that creature's own turn.",
-    // Dec 1 (Emily: "when clicking a actor it should not open directly to the recall intel menu"): off unless a GM wants it.
+    // Off unless a GM wants it.
     scope: "client", config: true, restricted: false, type: Boolean, default: false,
     onChange: refreshHud
   });
@@ -93,12 +93,17 @@ export function registerSettings() {
     scope: "world", config: true, restricted: true, type: Boolean, default: true,
     onChange: refreshHud
   });
-  // ArcHUD on or off for this player (Round 54): the scene-control button, its menu's switch, the keybinding
+  // ArcHUD on or off for this player: the scene-control button, its menu's switch, the keybinding.
   register("enabled", { scope: "client", config: false, type: Boolean, default: true, onChange: value => game.arcHud?.applyPower?.(value) });
   register("autoShow", {
     name: "Open the HUD automatically in combat",
     hint: "When off, open it with the keybinding or game.arcHud.toggle().",
     scope: "client", config: true, type: Boolean, default: true
+  });
+  register("autoApplyDamage", {
+    name: "Apply damage automatically",
+    hint: "A hit's damage goes on the creature it hit as soon as it's rolled, instead of waiting on that creature's portrait for its owner to take it. Shield Block and other reactions are left to the table.",
+    scope: "world", config: true, restricted: true, type: Boolean, default: false
   });
   register("autoDying", {
     name: "Apply Dying at 0 HP",
@@ -115,8 +120,7 @@ export function registerSettings() {
   register("intel", { scope: "world", config: false, type: Object, default: {}, onChange: refreshHud });
   register("healthBands", { scope: "world", config: false, type: Array, default: DEFAULT_HEALTH_BANDS.map(entry => ({ ...entry })) });
 
-  // Themes (board Rounds 57–59, built Dec 6; the list reworked in Round 62, Dec 9): the theme in use and your own themes. Picked
-  // in ArcHUD's settings window (right-click the swords › Theme).
+  // Themes: the theme in use and your own themes. Picked in ArcHUD's settings window (right-click the swords › Theme).
   const reTheme = () => { refreshHud(); game.arcHud?.explore?.render?.(); };
   register("theme", { scope: "client", config: false, type: String, default: "", onChange: reTheme });
   register("customThemes", { scope: "client", config: false, type: Array, default: [], onChange: reTheme });
@@ -132,8 +136,8 @@ export function registerSettings() {
     default: "rows",
     onChange: refreshHud
   });
-  // The Display page (board Round 62, Dec 9): the composer's minimum and maximum height, each "326" (px) or "40%" (of the window).
-  // The maximum is the old Panel height (a number of px, which still reads); the minimum is new.
+  // The Display page: the composer's minimum and maximum height, each "326" (px) or "40%" (of the window). The maximum
+  // is the old Panel height (a number of px, which still reads); the minimum is new.
   register("panelHeight", {
     name: "Composer maximum height",
     hint: "The tallest the composer gets (the All tab and a creature's panel), in px or % of the window. Its top edge drags too.",
@@ -146,8 +150,7 @@ export function registerSettings() {
     scope: "client", config: false, type: String, default: "326",
     onChange: () => game.arcHud?.hud?.syncBounds?.()
   });
-  // Outcomes on portraits, one switch for each portrait (Dec 9: "Display Outcome on Hero Portrait / Display outcome on Target
-  // Portrait"); both start where the old switch was.
+  // Outcomes on portraits, one switch for each portrait; both start where the old switch was.
   register("flyText", { scope: "client", config: false, type: Boolean, default: true });
   const flyWas = (() => { try { return game.settings.get(MODULE_ID, "flyText") !== false; } catch { return true; } })();
   register("flyTextHero", {

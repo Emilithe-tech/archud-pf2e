@@ -1,14 +1,11 @@
 /**
- * Action History → a Foundry macro (Emily, Dec 7: "so saving should be saved as a macro instead of a sequence. macros can be exported and
- * reused- it should generate a foundryVTT macro"; then "players should be able to name macros whatever they wants / A macro should be
- * usable as a regular foundryVTT macro as well").
- *
- * The steps picked on the Action History page become a script macro of the player's own, named by them: in their macros, on the first
- * free hotbar slot (so the HUD's Macros tab lists it too), exportable like any macro. With ArcHUD on, running it plays the steps through
- * the HUD, as the plan does (actions spent, MAP, undo). Without ArcHUD it plays them as a plain PF2e macro (`playPlain`, copied into the
- * script): the same Strikes, actions, spells and items, straight through PF2e. Either way: each step with its remembered choices, against
- * the current target, stopping at the first one that can't go, for the selected token's character when every step is one of its own
- * (a macro made on one kobold works on the next), else for the character it was made from.
+ * Action History → a Foundry macro. The steps picked on the Action History page become a script macro of the player's
+ * own, named by them: in their macros, on the first free hotbar slot (so the HUD's Macros tab lists it too), exportable
+ * like any macro. With ArcHUD on, running it plays the steps through the HUD, as the plan does (actions spent, MAP,
+ * undo). Without ArcHUD it plays them as a plain PF2e macro (`playPlain`, copied into the script): the same Strikes,
+ * actions, spells and items, straight through PF2e. Either way: each step with its remembered choices, against the
+ * current target, stopping at the first one that can't go, for the selected token's character when every step is one of
+ * its own (a macro made on one kobold works on the next), else for the character it was made from.
  */
 import { MODULE_ID } from "./constants.mjs";
 import { executeHudAction } from "./execution.mjs";
@@ -44,7 +41,7 @@ export function macroData(actor, records, actions = [], remembered = {}) {
   return { actor: actor?.uuid ?? "", steps };
 }
 
-/** A step made from one of the character's actions, with the choices it was last used with (edit mode's New, Dec 7). */
+/** A step made from one of the character's actions, with the choices it was last used with. */
 export function stepOf(action, selections = {}) {
   const step = { id: action.id, name: action.name ?? "", kind: action.kind ?? "", label: stepLabel({ actionName: action.name }, action), selections: { ...selections } };
   if (action.kind === "spell") step.cast = { rank: Number(chosenCastOption(action, selections)?.rank) || Number(action.rank) || 1, overlay: selections.overlay ?? "" };

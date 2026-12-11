@@ -1,11 +1,10 @@
 /**
- * The Display page's sizes (board Round 62, Dec 9): HUD size and the composer's minimum and maximum height, each typed into its
- * box or picked from its list. Emily: "hud size should be a value and or drop down for the % value", "composer height minimum
- * and maximum should be their own rows", "a drop down that shows pixels and percent. value in the drop down should main the
- * percent value allow type in of px or %", "the percentages will reflect the user's window size".
- *
- * HUD size: "auto" (fit the screen) or a fraction (1.1 = 110%). A composer height: "326" (px, the HUD's own pixels at its
- * size) or "40%" (of the window's height, so it follows the window). Old values (a number of px) still read.
+ * The Display page's sizes: HUD size and the composer's minimum and maximum height, each typed into its box or picked
+ * from its list. "hud size should be a value and or drop down for the % value", "composer height minimum and maximum
+ * should be their own rows", "a drop down that shows pixels and percent. value in the drop down should main the percent
+ * value allow type in of px or %", "the percentages will reflect the user's window size". HUD size: "auto" (fit the
+ * screen) or a fraction (1.1 = 110%). A composer height: "326" (px, the HUD's own pixels at its size) or "40%" (of the
+ * window's height, so it follows the window). Old values (a number of px) still read.
  */
 
 export const SCALE_MIN = 50, SCALE_MAX = 200;

@@ -54,7 +54,7 @@ async function applyStrikeSelections(strike, selections = {}) {
   if (!weapon) return;
   const toggles = weapon.system?.traits?.toggles;
   if (selections.versatile && toggles?.update && strike.versatileOptions?.length) {
-    // PF2e stores "no versatile override" as null, so picking the base damage type clears it.
+    // Stores "no versatile override" as null, so picking the base damage type clears it.
     const base = weapon.system?.damage?.damageType ?? null;
     const selected = selections.versatile === base ? null : selections.versatile;
     const current = toggles.versatile?.selected ?? null;
@@ -140,7 +140,7 @@ async function runStrike(actor, action, { selections, event, economy }) {
   const variantIndex = area ? 0 : Number.isInteger(requested) && requested >= 0 ? requested : mapIndex(economy);
   const variant = usage?.variants?.[Math.min(variantIndex, (usage?.variants?.length ?? 1) - 1)];
   if (!variant?.roll) return { ...cancelled, reason: "This strike can't be rolled." };
-  // PF2e hands the chat card to the roll's callback; the composer keeps its context to roll the damage that follows.
+  // Hands the chat card to the roll's callback; the composer keeps its context to roll the damage that follows.
   let message = null;
   const params = { event: composerEvent({ secret: selections.secret }), modifiers: composerModifiers(selections), callback: (_roll, _outcome, posted) => { message = posted ?? null; } };
   const twice = rollTwiceOf(selections);
@@ -290,7 +290,7 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
       result: rollResult(outcome, Boolean(picks?.secret))
     };
     // A Reload or a weapon action (Draw, Sheathe…) is the strike's id with a choice: kept, so a macro made from this
-    // history does that and not a Strike (testing, Dec 10).
+    // history does that and not a Strike.
     const weaponPicks = Object.fromEntries(["reload", "loadAmmo", "aux", "auxSelection"].filter(key => picks?.[key] !== undefined && picks[key] !== "").map(key => [key, String(picks[key])]));
     if (weaponPicks.reload || weaponPicks.aux) record.picks = weaponPicks;
     try {
@@ -307,10 +307,10 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
 }
 
 /**
- * What using an ability sets off. Dec 3 test, Breath of the Dragon: "It didn't do damage automatically. It didn't roll the
- * number of turns"; Emily on the dragon's Poison Breath: "it did not ask me to place the cone with the attack - it should
- * of". Its recharge is rolled and its timer started; then, from its chat card, its area is placed and its damage rolled,
- * each the way clicking it on the card would.
+ * What using an ability sets off. Breath of the Dragon: "It didn't do damage automatically. It didn't roll the number
+ * of turns"; "it did not ask me to place the cone with the attack - it should of". Its recharge is rolled and its timer
+ * started; then, from its chat card, its area is placed and its damage rolled, each the way clicking it on the card
+ * would.
  */
 async function afterItemUse(actor, item, outcome) {
   try {
@@ -394,9 +394,8 @@ export async function followCard(item, outcome, { area = true, damage = true } =
 }
 
 /**
- * What This turn shows for a step (Dec 1, Emily picked the table: "instead of MAP After - show 'Attack Penalty' and only
- * show if an attack penalty existed"): the penalty a Strike was rolled at (from PF2e's variant label, "+10 (MAP -4)"),
- * and the result of its roll; a secret roll keeps its result to itself.
+ * What This turn shows for a step: the penalty a Strike was rolled at (from PF2e's variant label, "+10 (MAP -4)"), and
+ * the result of its roll; a secret roll keeps its result to itself.
  */
 function mapPenaltyOf(variant) {
   const match = String(variant?.label ?? "").match(/MAP\s*([−-]\s*\d+)/i);

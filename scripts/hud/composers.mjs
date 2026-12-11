@@ -1,15 +1,15 @@
 /**
- * Composer views for the PF2e Action HUD, in the frame Veilrunner's composer template draws: a header (back, name,
- * chips), an optional row (weapon actions and rounds, or spell ranks), the art with its views, choice glyphs, and a
- * footer. The composer only gathers choices; PF2e makes the roll and posts its own card.
+ * A header (back, name, chips), an optional row (weapon actions and rounds, or spell ranks), the art with its views,
+ * choice glyphs, and a footer. The composer only gathers choices; makes the roll and posts its own card.
  */
-import { INTEL_FACTS, IWR_KEYS, MODULE_ID, SAVE_KEYS, number } from "./constants.mjs";
+import { INTEL_FACTS, IWR_KEYS, MODULE_ID, SAVE_KEYS, number, setting } from "./constants.mjs";
 import { resolveSteps } from "./macro.mjs";
 import { chosenCastOption, evaluateActionAvailability, resolvedCost } from "./availability.mjs";
 import { hudKindOf, hudTimingOf } from "./catalog.mjs";
 import { mapIndex } from "./economy.mjs";
 import { findStrike, loadedRounds, reloadActions, spellVariantActions, spellVariants, strikeUsage, weaponAuxiliaries } from "./execution.mjs";
 import { HOLD_COST, HOLD_TRIGGERS, canReady } from "./held.mjs";
+import { APPLY_KINDS, canApplyTo } from "./damage-relay.mjs";
 import { activeConditions, armorClass, immunitiesWeaknessesResistances, pf2eActions, saveModifier } from "./pf2e.mjs";
 import { creatureKey, iwrSlug, knownFacts, partyKey } from "./target-intel.mjs";
 import { actorArt, costOf, heroGauges, tokenDistance, actorToken } from "./projection.mjs";
@@ -64,10 +64,9 @@ function stripHtml(html, limit = 600) {
 }
 
 /**
- * A PF2e description for the composer's Rules view (live round 7, Emily: "text issues with the descriptions, we might
- * just need a button for that"): every paragraph, its bold lead ("Critical Success", "Heightened (+1)", "Activate—…")
- * apart, PF2e's action glyphs kept as glyphs and inline rolls read as text. Plain text only, so nothing from the item
- * is rendered as HTML.
+ * A PF2e description for the composer's Rules view: every paragraph, its bold lead ("Critical Success", "Heightened
+ * (+1)", "Activate—…") apart, PF2e's action glyphs kept as glyphs and inline rolls read as text. Plain text only, so
+ * nothing from the item is rendered as HTML.
  */
 export function rulesBlocks(html) {
   const source = String(html ?? "").trim();
@@ -233,12 +232,12 @@ function rollBar(selections = {}, { fortune = true } = {}) {
 
 const bonusOf = selections => Math.trunc(number(selections?.bonus));
 const bonusRow = selections => bonusOf(selections) ? [{ label: L(P("Situational")), value: signed(bonusOf(selections)) }] : [];
-const sheetButton = () => ({ action: "openItem", icon: "fa-solid fa-file-lines", label: L(P("Sheet")) }); // the book is the Rules button (live round 7)
+const sheetButton = () => ({ action: "openItem", icon: "fa-solid fa-file-lines", label: L(P("Sheet")) }); // The book is the Rules button
 
-/* ---------- design board rounds 7–12: the art's caption, the rules text, the damage formula ---------- */
+/* The art's caption, the rules text, the damage formula ----------. */
 
-/** The art's caption: the action cost, then the traits, on one line (round 11). */
-// Live round 7 (Emily: "remove the action icon from the image and make it traits only"): the cost is on the buttons.
+/** The art's caption: the action cost, then the traits, on one line. */
+// The cost is on the buttons.
 function artLine(cost, traits) {
   return { cost: null, traits: [...new Set(traits.filter(Boolean))].slice(0, 6) };
 }
@@ -463,8 +462,7 @@ function strikeComposer(owner, action, state, env) {
   // Reloading and unloading are contextual: an empty weapon's composer is the Reload view (it can't Strike), and a
   // loaded one lists what's loaded, with Unload, and Reload while there's room.
   const reloads = reload !== null && Boolean(ammo?.requiresReload);
-  // Right after a shot the weapon is empty, but the shot's result stays on screen until it's dealt with (testing, Dec 10:
-  // the crossbow's miss and its damage buttons went away the moment it fired).
+  // Right after a shot the weapon is empty, but the shot's result stays on screen until it's dealt with.
   const reloading = reloads && (state.sub === "reload" || (empty && !state.result));
   if (reloads && empty) acts.splice(0, 1);
   const loadedRow = reloads ? loadedRowFor(owner, strike, rounds, { canReload: !rounds.full && reloadChoices(owner, strike).some(choice => !choice.depleted) && !reloading }) : null;
@@ -475,9 +473,9 @@ function strikeComposer(owner, action, state, env) {
       sub: L(P(["Attack1", "Attack2", "Attack3"][index] ?? "Attack3")), tooltip: String(entry.label ?? "")
     })), variantIndex));
   }
-  // The Damage row (Round 15, Emily picked B): the formula on a row of its own, with each type's icon (and the type's name
-  // when there's one); a weapon with a choice of type (versatile) gets a Type row under it, so changing the formula
-  // (Stoke Flames: 1 → 1d6) never moves the choice.
+  // The Damage row: the formula on a row of its own, with each type's icon (and the type's name when there's one); a
+  // weapon with a choice of type (versatile) gets a Type row under it, so changing the formula (Stoke Flames: 1 → 1d6)
+  // never moves the choice.
   const damageTail = formulaParts(formulas.hit || baseDamage);
   if (damageTail && !area) {
     damageTail.word = damageTail.type ? damageTypeName(damageTail.type, titleCase(damageTail.type)) : "";
@@ -487,7 +485,7 @@ function strikeComposer(owner, action, state, env) {
     const current = selections.versatile || strike.versatileOptions.find(option => option.selected)?.value;
     groups.push(pickGroup("versatile", L(P("TypeRow")), "versatile", strike.versatileOptions.map(option => ({ value: option.value, label: damageTypeName(option.value, option.label), icon: DAMAGE_ICONS[option.value] ?? "fa-solid fa-burst" })), current));
   }
-  // The weapon's abilities (round 12): PF2e's roll-option toggles for it, as switches.
+  // The weapon's abilities: PF2e's roll-option toggles for it, as switches.
   const toggles = weaponToggles(owner, strike.item);
   if (toggles.length) {
     groups.push({ id: "abilities", caption: L(P("Abilities")), items: [], toggles: toggles.map(toggle => ({ ...toggle, cost: toggle.actions ? { actions: true, count: toggle.actions } : null })) });
@@ -500,7 +498,7 @@ function strikeComposer(owner, action, state, env) {
       ? pickGroup("ammo", L(P("Ammo")), "ammo", items, current)
       : { id: "ammo", caption: L(P("Ammo")), items: [{ kind: "pick", key: "ammo", value: "", label: L(P("NoAmmo")), icon: "fa-solid fa-ban", locked: true, active: false }] });
   }
-  // The header keeps the to-hit (like a spell's DC) with the MAP tag beside it (round 10); the damage is in the rows.
+  // The header keeps the to-hit (like a spell's DC) with the MAP tag beside it; the damage is in the rows.
   const chips = [
     area ? null : { id: "hit", value: signed(total), label: L(P("ToHit")), rows: hitRows },
     targetChip(env, { range: strikeRange(owner, strike) })
@@ -514,8 +512,8 @@ function strikeComposer(owner, action, state, env) {
   if (ready && !area) verb.rollBar = rollBar(selections);
   if (strike.item?.id) verb.secondary = sheetButton();
   if (!ready) verb.primary = { ...verb.primary, disabled: true, reason: L(P(empty ? "NotLoaded" : "NotWielded")) };
-  // After the attack (rounds 9–12): the result card on the right; the main button is the next step, the one beside it
-  // the other roll (the way out if the result was worked out wrong). A hit has to be rolled before striking again.
+  // After the attack: the result card on the right; the main button is the next step, the one beside it the other roll
+  // (the way out if the result was worked out wrong). A hit has to be rolled before striking again.
   const result = state.result ?? null;
   let out = { kind: "strike" };
   if (result) {
@@ -647,9 +645,8 @@ function spellComposer(owner, action, state, env) {
   const picks = chosenVariant ? { ...selections, overlay: chosenVariant.id, ...(variantActions ? { actions: variantActions } : {}) } : selections;
   // A spell's variants (Heal's one, two and three actions) as tags: the action glyph, then what sets the variant apart.
   if (variants.length > 1) {
-    // Live round 7 (Emily: "easier to differentiate between spell variants - there shouldn't be the word variant"): no
-    // caption; each variant is an icon and a word for what sets it apart (Touch, Living, Undead, Emanation), with its
-    // action glyphs and distance under the word.
+    // No caption; each variant is an icon and a word for what sets it apart (Touch, Living, Undead, Emanation), with
+    // its action glyphs and distance under the word.
     groups.unshift(pickGroup("overlay", "", "overlay", variants.map(entry => {
       const actions = spellVariantActions(entry.spell);
       const look = variantLook(spell, entry.spell);
@@ -678,7 +675,7 @@ function spellComposer(owner, action, state, env) {
     ? { ...foot(owner, action, picks, { verb: P("Cast"), icon: "fa-solid fa-wand-magic-sparkles" }), hold: null }
     : foot(owner, action, picks, { verb: P("Cast"), icon: "fa-solid fa-wand-magic-sparkles" });
   if (spell) footer.secondary = sheetButton();
-  // Rounds 7–12: the area as a v14 Template Region, the creatures in it, their saves and what each takes.
+  // The area as a v14 Template Region, the creatures in it, their saves and what each takes.
   const area = state.area ?? {};
   const shape = active?.system?.area?.value ? active.system.area : null;
   const placed = Boolean(area.regionId && globalThis.canvas?.scene?.regions?.get?.(area.regionId));
@@ -727,7 +724,7 @@ function spellComposer(owner, action, state, env) {
     groups,
     // Spells with options show each option as a card; every spell shows its stats and text in the composer.
     variantCards,
-    // The spell's numbers as an icon strip (range, area, damage), then its rules text (rounds 7–8).
+    // The spell's numbers as an icon strip (range, area, damage), then its rules text.
     stats: spellStats(active, {
       shape, placed, damageText, heals,
       targets: spellSummary(chosenVariant?.spell ?? spell).find(row => row.label === "Targets")?.value ?? ""
@@ -808,7 +805,7 @@ function systemComposer(owner, action, state, env) {
   // PF2e's actions take extra modifiers and a secret roll from the HUD, but not fortune or misfortune.
   if (rolls) footer.rollBar = rollBar(selections, { fortune: false });
   if (isRecall && !env.token) footer.primary = { ...footer.primary, disabled: true, reason: L("ARCHUD.ActionHud.Shortcuts.NoScan") };
-  // After the check (Live round 4): its result on the right, like a Strike's; Done is the next step, using it again beside it.
+  // After the check: its result on the right, like a Strike's; Done is the next step, using it again beside it.
   const check = state.check ?? null;
   const out = check ? { kind: "check", card: checkOutcomeCard(owner, check) } : null;
   if (check) {
@@ -842,7 +839,7 @@ function systemComposer(owner, action, state, env) {
   };
 }
 
-/** A spell's outcome column (Live round 4–5). */
+/** A spell's outcome column. */
 function spellOut({ cards, tokens, area, saves, saveType, basic, heals }) {
   if (cards.length) return { kind: "spell", cards };
   const one = tokens.length === 1 ? tokens[0] : null;
@@ -854,32 +851,28 @@ function spellOut({ cards, tokens, area, saves, saveType, basic, heals }) {
       cls: `pt-ocard spell ${deg ?? "none"}`, degLabel: deg ? saveLabel(deg) : F(P("RollSave"), { save: L(P(`SaveName.${saveType}`)) }),
       saveBtn: { id: one.id, degree: deg ?? "" }, total: "",
       damage: area.damage ? { total: String(amount ?? area.damage.total), split: area.damage.split, icon: typeIcon, detail: area.damage.detail ?? null,
-        applies: applyButtons(one.id, { suggest: basic ? SAVE_MULTIPLIER[deg ?? "f"] ?? 1 : 1, applied: area.applied, block: area.shieldBlock }) } : null
+        applies: applyButtons(one.id, { suggest: basic ? SAVE_MULTIPLIER[deg ?? "f"] ?? 1 : 1, applied: area.applied }) } : null
     } };
   }
   if (!area.damage) return null;
   return { kind: "spell", card: {
     cls: `pt-ocard spell ${heals ? "heal" : "dmg"}`, noHead: true,
     damage: { total: String(area.damage.total), split: heals ? L(P("Healing")) : area.damage.split, icon: heals ? "fa-solid fa-heart" : typeIcon, detail: area.damage.detail ?? null,
-      applies: one ? applyButtons(one.id, { suggest: heals ? -1 : 1, applied: area.applied, heals, block: area.shieldBlock }) : null }
+      applies: one ? applyButtons(one.id, { suggest: heals ? -1 : 1, applied: area.applied, heals }) : null }
   } };
 }
 
 /** A basic save's share of the damage (PF2e: critical success none, success half, failure all, critical failure double). */
 const SAVE_MULTIPLIER = Object.freeze({ cs: 0, s: 0.5, f: 1, cf: 2 });
 
-/** The GM's button to apply rolled damage (or healing, multiplier −1) to one creature, as PF2e's chat card does. */
 /**
- * PF2e's damage buttons under a result card (live round 7, "like the chat card"): Damage, Half, Double and Block, with
- * PF2e's own words and icons; the one that matches the result (a basic save's share) is the solid one. Healing: Heal.
+ * PF2e's damage buttons under a result card: Damage, Half and Double, with PF2e's own words and icons; the one that
+ * matches the result (a basic save's share) is the solid one. Healing: Heal. A player gets them too: their own creature
+ * they change themselves, any other the GM applies for them (damage-relay.mjs). Shield Block belongs to the creature
+ * that was hit, so it is on that creature's incoming card (incoming.mjs), not here.
  */
-const APPLY_KINDS = Object.freeze([
-  { kind: "full", multiplier: 1, label: "PF2E.DamageButton.FullShort", tip: "PF2E.DamageButton.FullContext", icon: "fa-solid fa-heart-crack" },
-  { kind: "half", multiplier: 0.5, label: "PF2E.DamageButton.HalfShort", tip: "PF2E.DamageButton.HalfContext", icon: "fa-solid fa-heart-crack" },
-  { kind: "double", multiplier: 2, label: "PF2E.DamageButton.DoubleShort", tip: "PF2E.DamageButton.DoubleContext", img: "systems/pf2e/icons/damage/double.svg" }
-]);
-function applyButtons(tokenId, { suggest = 1, applied = {}, heals = false, block = false } = {}) {
-  if (!globalThis.game?.user?.isGM || !tokenId) return null;
+function applyButtons(tokenId, { suggest = 1, applied = {}, heals = false } = {}) {
+  if (!canApplyTo(tokenId)) return null;
   const done = applied?.[tokenId] ?? null;
   const word = (key, fallback) => { const text = L(key); return text && text !== key ? text : fallback; };
   if (heals) return [{ kind: "heal", action: "applyDamage", tokenId, multiplier: -1, suggested: true, done: Boolean(done),
@@ -889,13 +882,12 @@ function applyButtons(tokenId, { suggest = 1, applied = {}, heals = false, block
     return { kind: entry.kind, action: "applyDamage", tokenId, multiplier: entry.multiplier, suggested: entry.multiplier === suggest, done: used,
       label: word(entry.label, entry.kind), tooltip: word(entry.tip, entry.kind), icon: used ? "fa-solid fa-check" : entry.icon ?? "", img: used ? "" : entry.img ?? "" };
   });
-  buttons.push({ kind: "block", action: "toggleShieldBlock", tokenId, on: Boolean(block), label: word("PF2E.DamageButton.ShieldBlockShort", "Block"),
-    tooltip: word("PF2E.DamageButton.ShieldBlockContext", "Shield Block"), icon: "fa-solid fa-shield-blank" });
   return buttons;
 }
 
+/** A target card's corner Apply (several targets): the same rule as the buttons above. */
 function applyButton(tokenId, multiplier, applied = {}, heals = false) {
-  if (!globalThis.game?.user?.isGM || !tokenId) return null;
+  if (!canApplyTo(tokenId)) return null;
   const done = Boolean(applied?.[tokenId]);
   return { tokenId, multiplier, done, icon: done ? "fa-solid fa-check" : heals ? "fa-solid fa-heart-circle-plus" : "fa-solid fa-heart-crack",
     label: L(P(done ? "Applied" : heals ? "ApplyHealing" : "ApplyDamage")) };
@@ -997,8 +989,8 @@ function defensesComposer(actor, state, env) {
   const subject = self ? actor : presentation.actor ?? null;
   const token = self ? actorToken(actor) : presentation.token ?? null;
   const unknown = "?";
-  // Round 13 (Intel): the defenses as the header's key numbers; health, conditions and IWR as tag rows; the GM's reveal
-  // switches as a row of toggles. Facts the party hasn't learned read "?" for players.
+  // (Intel): the defenses as the header's key numbers; health, conditions and IWR as tag rows; the GM's reveal switches
+  // as a row of toggles. Facts the party hasn't learned read "?" for players.
   let stats, iwrRows, health, level;
   if (self) {
     const iwr = immunitiesWeaknessesResistances(actor);
@@ -1077,15 +1069,14 @@ function memberComposer(member, env) {
 }
 
 /**
- * The party in the middle (board Round 36 · 3, Emily: "I like the #3 with the composer opening for the party list things
- * should still be pinnable as it is now"): a card per member in turn order; Sheet, Target and Pin on each.
- * Board Round 44 · 3 (Dec 4, Emily: "#3 looks good lets go with that"): no footer (Back is the way out: "the footer and done
- * button do not need to be there because there is already a back button"), no count or round in the header, cards the page's
- * full height with the hero's picture, name, class, Hero Points, conditions and HP, as many across as fit.
+ * The party in the middle: a card per member in turn order; Sheet, Target and Pin on each. · 3: no footer (Back is the
+ * way out: "the footer and done button do not need to be there because there is already a back button"), no count or
+ * round in the header, cards the page's full height with the hero's picture, name, class, Hero Points, conditions and
+ * HP, as many across as fit.
  */
 function partyComposer(actor, env) {
   const cards = partyCards(actor, { pins: env.preferences?.partyPins ?? [] });
-  // Dec 4, 16:54 (Emily: "get rid of the # heros - round number"): the header is the title alone
+  // The header is the title alone
   return { kind: "party", title: L("ARCHUD.ActionHud.Party.Label"), subtitle: "", chips: [], partyCards: cards, foot: null };
 }
 
@@ -1096,10 +1087,8 @@ function listComposer(kind, entries, { title, subtitle, primary = null, secondar
 }
 
 /**
- * This turn as a table (Dec 1, Emily picked Round 18 C: "instead of MAP After - show 'Attack Penalty' and only show if an
- * attack penalty existed otherwise ----"): step, the action (and its weapon), its cost in PF2e's glyphs, the attack
- * penalty it was rolled at, its result, Undo to here. Older entries without those details work them out from the
- * economy before and after.
+ * This turn as a table: step, the action (and its weapon), its cost in PF2e's glyphs, the attack penalty it was rolled
+ * at, its result, Undo to here. Older entries without those details work them out from the economy before and after.
  */
 function historyRow(record, index, history, env, state) {
   const before = record.economy ?? {};
@@ -1134,9 +1123,8 @@ export function conditionText(html) {
 }
 
 /**
- * Every condition on a creature (Dec 1, Emily: "conditions hover should allow you to move thouse mose over and mess with
- * the menu - clicking should open B"): its picture, name, value with − and + (for whoever owns it), PF2e's text and a
- * remove button; an Add row for any other condition.
+ * Every condition on a creature: its picture, name, value with − and + (for whoever owns it), PF2e's text and a remove
+ * button; an Add row for any other condition.
  */
 function conditionsComposer(actor, state) {
   if (!actor) return null;
@@ -1203,7 +1191,7 @@ function holdComposer(base, state) {
   };
 }
 
-/* ---------- a macro: what it does before it runs (Dec 7, Emily: "opening a macro should open the composer and show what it does") ---------- */
+/* --------- a macro: what it does before it runs ----------. */
 
 const escapeText = text => String(text).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]);
 
@@ -1232,7 +1220,7 @@ function macroRow(step, action, index, actor) {
   };
 }
 
-/* ---------- a macro's edit mode (Dec 7, board Round 61: "start with A then edit with B", "New", rows that drag whole) ---------- */
+/* --------- a macro's edit mode ---------- */
 
 /** A step's choices as the table reads them: the skill with its modifier, the damage type, the rank, the roll's toggles. */
 function stepSummary(step, action, actor) {
@@ -1366,7 +1354,7 @@ export function buildComposer(actor, state, env) {
   if (!view) return null;
   if (composer.holding) view = holdComposer(view, composer);
   view.actionId = action.id;
-  // The rules text sits behind a button in the footer (live round 7), so the composer's rows never run under it.
+  // The rules text sits behind a button in the footer, so the composer's rows never run under it.
   if (view.rules?.length) {
     // A composer with nothing else in its body (Trip, Seek, an item to use) opens on its rules.
     const bare = !view.groups?.length && !view.stats && !view.weaponRow && !view.levelRow && !view.variantCards?.length
@@ -1379,9 +1367,8 @@ export function buildComposer(actor, state, env) {
 }
 
 /**
- * Dec 4, 16:59 (Emily: "when there are no actions left - this should say end turn with the option like end turn via pop up
- * button"): on your turn with no actions left, the button that can't be used (Strike, Use, Cast) becomes End turn, split like
- * the All tab's, with a caret whose menu holds Undo last and the action itself (greyed, with why).
+ * On your turn with no actions left, the button that can't be used (Strike, Use, Cast) becomes End turn, split like the
+ * All tab's, with a caret whose menu holds Undo last and the action itself (greyed, with why).
  */
 function endTurnFoot(view, composer, env) {
   const primary = view.foot?.primary;
@@ -1421,15 +1408,14 @@ export const rulesSummary = html => summaryText(stripHtml(html, 2000));
 
 /* ---------- the GM's creature panel: what the picked row does ---------- */
 
-/** PF2e keeps a creature's stock abilities (Grab, Reactive Strike) as @Localize[…] in the description. */
+/** Keeps a creature's stock abilities (Grab, Reactive Strike) as @Localize[…] in the description. */
 function localized(html) {
   return String(html ?? "").replace(/@Localize\[([^\]]+)\]/g, (match, key) => globalThis.game?.i18n?.localize?.(key.trim()) ?? "");
 }
 
 /**
- * Dec 3 (Emily: "complaint with the all panel - there is no way to read what something does before using it"): the picked
- * row's PF2e text, in the Rules view's blocks. An ability: its description. A Strike: the attack's own text, what it does on
- * a hit (Grab, Knockdown: the creature's ability of that name) and what each of its traits means.
+ * The picked row's PF2e text, in the Rules view's blocks. An ability: its description. A Strike: the attack's own text,
+ * what it does on a hit (Grab, Knockdown: the creature's ability of that name) and what each of its traits means.
  */
 export function creatureRowRules(actor, row) {
   if (!actor || !row) return [];
@@ -1463,16 +1449,18 @@ export function creatureRowRules(actor, row) {
 }
 
 /**
- * A Strike's result card: the degree and total, and once damage is rolled the total, its breakdown and the GM's apply
- * buttons. `holder` is whatever keeps the result: the composer's state, or the creature panel's last Strike.
+ * A Strike's result card: the degree and total, and once damage is rolled the total, its breakdown and the apply
+ * buttons. `holder` is whatever keeps the result: the composer's state, or the creature panel's last Strike. With
+ * Automation's Apply damage automatically on, a hit's damage is applied as it's rolled, so the card has no buttons.
  */
 export function strikeOutcomeCard(owner, holder) {
   const result = holder?.result ?? null;
   if (!result) return holder?.check ? checkOutcomeCard(owner, holder.check) : null;
+  const automatic = Boolean(setting("autoApplyDamage", false)) && (result.degree === "s" || result.degree === "cs");
   return {
     cls: `pt-ocard ${result.degree ?? "none"}`, degLabel: attackLabel(result.degree), total: String(result.total), reroll: heroButton(result.messageId, owner),
     damage: result.damage ? { total: String(result.damage.total), split: result.damage.split, detail: result.damage.detail ?? null,
-      applies: applyButtons(result.tokenId, { suggest: 1, applied: holder.applied, block: holder.shieldBlock }) } : null
+      applies: automatic ? null : applyButtons(result.tokenId, { suggest: 1, applied: holder.applied }) } : null
   };
 }
 

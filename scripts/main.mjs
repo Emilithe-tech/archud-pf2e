@@ -11,6 +11,8 @@ import { migrateTheme } from "./hud/themes.mjs";
 import { runSteps } from "./hud/macro.mjs";
 import { registerSheetSync } from "./hud/sheet-sync.mjs";
 import { registerWindows } from "./hud/windows.mjs";
+import { registerDamageRelay } from "./hud/damage-relay.mjs";
+import { registerIncoming } from "./hud/incoming.mjs";
 import { registerSettings } from "./settings.mjs";
 
 /**
@@ -35,7 +37,6 @@ Hooks.once("init", async () => {
   ensureStylesheet();
   registerSettings();
   registerHudKeybindings();
-  // The Veilrunner templates repeat action chevrons with {{#times}}, which Foundry doesn't ship.
   if (!Handlebars.helpers.times) {
     Handlebars.registerHelper("times", function (count, options) {
       let out = "";
@@ -45,21 +46,24 @@ Hooks.once("init", async () => {
   }
   game.arcHud = { registerHudActionProvider };
   registerActionHud();
-  // out of combat: the exploration bar (board Rounds 45–52)
+  // Out of combat: the exploration bar
   registerExploreBar();
   registerIntelHooks();
   registerSheetSync();
-  // dying at 0 HP, by PF2e's rules (Dec 4, 21:13)
+  // Dying at 0 HP, by PF2e's rules.
   registerDyingAutomation();
-  // the one button: on/off, right-click for settings (Round 54)
+  // A hit's damage waits on the creature it hit until it's applied.
+  registerIncoming();
+  // The one button: on/off, right-click for settings.
   registerPower();
   Object.assign(game.arcHud, { applyPower, openSettings: openConfig, closeSettings: closeConfig, openConfig, refreshConfig, runSteps });
-  // the settings window (board Rounds 55–59): a button in Foundry's Configure Settings too
+  // The settings window: a button in Foundry's Configure Settings too.
   registerConfigMenu();
   await foundry.applications.handlebars.loadTemplates([...PART_TEMPLATES, ...PARTIALS, EXPLORE_TEMPLATE, WINDOW_TEMPLATE, ...WINDOW_PARTIALS, ORDER_TEMPLATE]);
 });
 
 // the old "HUD style" setting becomes the theme in use, once (custom colours become a theme of your own named Custom)
 Hooks.once("ready", () => { if (game.system?.id === "pf2e") migrateTheme().catch(error => console.warn(`${MODULE_ID} | theme`, error)); });
-// the same user in more than one window: one of them runs the one-client automations (Dec 10 testing)
+// The same user in more than one window: one of them runs the one-client automations.
 Hooks.once("ready", () => { if (game.system?.id === "pf2e") registerWindows(); });
+Hooks.once("ready", () => { if (game.system?.id === "pf2e") registerDamageRelay(); });

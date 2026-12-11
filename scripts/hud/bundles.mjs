@@ -1,20 +1,15 @@
 /**
- * Activities that carry other actions inside them (Dec 3, first outside test: "The action tracking is great - but it either
- * doesn't work with action compression feats or it's not immediately obvious how to make it work with them. (defensive
- * advance, flurry of blows, etc)").
- *
- * PF2e leaves this to the player: Flurry of Blows costs one action and says "Make two unarmed Strikes"; Sudden Charge costs
- * two and says "Stride twice … you can make a melee Strike". The HUD charged the activity and then charged each Strike and
- * Stride again. Now using such an activity opens a bundle: the actions its text names are already paid for. The next Strike,
- * Step, Interact… of a kind the bundle holds costs nothing (a Strike still counts for MAP); token movement uses up its
- * Strides. The bundle ends by itself: when it's used up, when you spend actions on something it doesn't hold, or with the
- * turn. Nobody tracks it by hand (Emily, Dec 3: "the hud takes care of everything automatically. the player or GM should
- * not have to worry about tracking action compression"): what an activity gives only on a condition ("If the Strike hits",
- * "If you end your movement within melee reach of an enemy") is held with that condition, which the HUD checks itself
- * where it can (the roll it just saw, the tokens on the scene) and otherwise shows as a note.
- *
- * What an activity holds is read from its description (so homebrew and new books work), checked against the tester's list
- * of 236 action-compression feats and corrected by OVERRIDES where the wording defeats the reader.
+ * Activities that carry other actions inside them. leaves this to the player: Flurry of Blows costs one action and says
+ * "Make two unarmed Strikes"; Sudden Charge costs two and says "Stride twice … you can make a melee Strike". The HUD
+ * charged the activity and then charged each Strike and Stride again. Now using such an activity opens a bundle: the
+ * actions its text names are already paid for. The next Strike, Step, Interact… of a kind the bundle holds costs
+ * nothing (a Strike still counts for MAP); token movement uses up its Strides. The bundle ends by itself: when it's
+ * used up, when you spend actions on something it doesn't hold, or with the turn. Nobody tracks it by hand: what an
+ * activity gives only on a condition ("If the Strike hits", "If you end your movement within melee reach of an enemy")
+ * is held with that condition, which the HUD checks itself where it can (the roll it just saw, the tokens on the scene)
+ * and otherwise shows as a note. What an activity holds is read from its description (so homebrew and new books work),
+ * checked against the tester's list of 236 action-compression feats and corrected by OVERRIDES where the wording
+ * defeats the reader.
  */
 import { number } from "./constants.mjs";
 
@@ -45,7 +40,7 @@ function kindMatcher(names = []) {
   return { entries, re: new RegExp(`\\b(?:${entries.map(([, source]) => `(${source})`).join("|")})\\b`, "g") };
 }
 
-/** PF2e description HTML as plain sentences; inline links keep their label. */
+/** Description HTML as plain sentences; inline links keep their label. */
 export function bundleText(html) {
   let text = String(html ?? "");
   // Requirements, Trigger and Frequency paragraphs set the activity up; they don't grant anything.
@@ -274,8 +269,8 @@ export const OVERRIDES = Object.freeze({
   "projectile-snatching": { on: "deflect-projectile", credits: [C("strike")] },
   "return-fire": { on: "deflect-projectile", credits: [C("strike")] },
   "lesson-of-the-hurricanes-might": { on: "lesson-of-the-circling-gale", credits: [C("strike")] },
-  // wording the reader can't follow (checked against the tester's list, Dec 3)
-  // "This counts as two attacks", whether or not the spell has an attack roll of its own
+  // Wording the reader can't follow "This counts as two attacks", whether or not the spell has an attack roll of its
+  // own.
   spellstrike: { credits: [C("spell"), C("strike")], fixedAttacks: 2, hold: true },
   "act-together": { credits: [] },
   "halyard-strike": { credits: [C("stride", 2), C("strike")] },

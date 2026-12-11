@@ -1,8 +1,8 @@
 /**
- * The Recall Knowledge reveal order's own window (board Round 62, Dec 9). Game settings' Change order opens it ("The recall reveal
- * order I would make that a button that pops up a new window", "it should just be an elevated button nothing special"). A fact
- * moves three ways: type its number, drag its row, or use its arrows ("reordable by changing the text number - draggable - and the
- * arrows"). Reset to default, Cancel, Save: nothing is kept until Save.
+ * The Recall Knowledge reveal order's own window. Game settings' Change order opens it ("The recall reveal order I
+ * would make that a button that pops up a new window", "it should just be an elevated button nothing special"). A fact
+ * moves three ways: type its number, drag its row, or use its arrows ("reordable by changing the text number -
+ * draggable - and the arrows"). Reset to default, Cancel, Save: nothing is kept until Save.
  */
 
 import { DEFAULT_RECALL_ORDER, MODULE_ID } from "./constants.mjs";

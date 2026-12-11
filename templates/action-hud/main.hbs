@@ -1,6 +1,5 @@
 <section class="ah-col ah-mid {{#if party.count}}has-ptab{{/if}} {{#if composer}}up{{/if}} {{#if creature}}up cr-tall{{/if}} {{#if allCards}}up cr-tall{{/if}} {{#if motion.open}}m-open{{/if}} {{#if motion.swap}}m-swap{{/if}} {{#if motion.close}}m-close{{/if}} {{#if motion.cards}}m-cards{{/if}} {{#if motion.search}}m-search{{/if}} {{#if motion.roster}}m-roster{{/if}}">
-  {{!-- Dec 3 (Emily: "I also want they party as its own tab above the middle section of the composer"; board Round 39): the Party
-  tab rides on the middle column, open or closed; pinned heroes sit beside it. --}}
+  {{!-- The Party tab rides on the middle column, open or closed; pinned heroes sit beside it. --}}
   {{#if party.count}}<button type="button" class="pt-ptab {{#if (eq state.composer.kind "party")}}on{{/if}}" data-action="openParty" aria-expanded="{{#if (eq state.composer.kind "party")}}true{{else}}false{{/if}}" data-tooltip="{{localize 'ARCHUD.ActionHud.PartyCards.Tip'}}" data-tooltip-direction="UP"><span class="ah-pstack">{{#each party.stack}}<span class="ah-pimg {{#if down}}down{{/if}}"><img src="{{img}}" alt=""></span>{{/each}}</span><span>{{localize "ARCHUD.ActionHud.Party.Label"}}</span><i class="fa-solid {{#if (eq state.composer.kind "party")}}fa-chevron-down{{else}}fa-chevron-up{{/if}}"></i></button>{{/if}}
   {{#if party.pins.length}}
   <div class="pt-pins">{{#each party.pins}}<div class="pt-pin {{#if open}}on{{/if}} {{#if down}}down{{/if}} {{statusTone}}" data-action="openMember" data-member-id="{{id}}" data-tooltip="{{tip}}" data-tooltip-direction="UP">
@@ -16,11 +15,9 @@
   {{else if cardsView}}
   <div class="ah-inner {{#if allCards}}al-cardsview{{/if}}">
     <div class="ah-turn">
-      {{!-- Round 15 (Emily: "mixing the filters and search with the page arrows on the right … make the search on the left and
-      have it expand open to the right over the tabs"): search and filters as one group on the left, the turn in the middle,
-      End Turn on the right; the page arrows sit beside the cards. --}}
+      {{!-- Search and filters as one group on the left, the turn in the middle, End Turn on the right; the page arrows sit beside the cards. --}}
       {{#if allCards}}
-      {{!-- A character's All tab as cards (board Round 40 · 3): one search across everything, and a button per kind to jump to it. --}}
+      {{!-- A character's All tab as cards: one search across everything, and a button per kind to jump to it. --}}
       <span class="pt-browse al-browse">
         <label class="cr-search al-sfield"><i class="fa-solid fa-magnifying-glass"></i><input type="text" data-al-search value="{{allCards.query}}" placeholder="{{allCards.searchLabel}}" aria-label="{{allCards.searchLabel}}" autocomplete="off" spellcheck="false"></label>
         <span class="al-jump">{{#each allCards.sections}}<button type="button" data-al-jump="{{key}}">{{label}}<b>{{count}}</b></button>{{/each}}</span>

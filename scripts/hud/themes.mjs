@@ -1,37 +1,32 @@
 /**
- * HUD themes. A theme is one of: Sheet (PF2e's character sheet: crimson sidebars, parchment, blue tab strip), Dark (the original
- * Veilrunner HUD), My class (the sheet tinted with the character's class colours), one theme per PF2e class, or one of the
- * player's own. A theme sets seven parts (board Round 57, Dec 6): Main (--pf-red: sidebars and headers), Strip (--pf-blue: the tab
- * strip), Trim (--pf-gold: gold lines and labels; Border in the editor), Panel (the middle: parchment or plain), Text (--ah-ink on the
- * dark parts), and the display and body fonts (since Dec 9 the text settings below). The stylesheet works out every other shade from them.
- *
- * Picking (board Round 62, Dec 9, Emily: "The themes should not be grouped", then "like 3 but there will be breaks … Class Themes
- * (something for other color themes we make) and custom", "Order 3"): one A–Z list with three breaks, Custom first (your own and
- * imported, left out while there are none), then ArcVeil Themes (My class first, then Sheet and Dark), then Class Themes. No sorting
- * and nothing folds. Search reads names and colour words; a break with nothing found is left out.
- *
- * One colour at a time (board Round 62, Dec 9, layout B; Emily: "split and rename the categories", "a user should be able to color
- * each tab however they want", "2 columns at most", "B is better"), sorted by the colour a part uses (D, Dec 9: "D is more what I was
- * thinking", "I would change trim - Border"): your own themes set their colours one by one, in five categories (THEME_CATEGORIES).
- * Text first; then Main, Footer and Border, each the theme's own colour with every part that uses it below it (Main: Right side, Turn
- * tab, Selected tab, End Turn, Highlights; Footer: Movement, Tabs and each of the 11, Buttons and each of the 8; Border: Actions,
- * Reactions, Portrait frames); then Cards (Panel and each kind). A colour that isn't set follows its category's colour (or keeps
- * ArcHUD's own), so a theme looks as it did until a colour is set. A tab with its own colour keeps it when it's the selected tab, lit.
- *
- * Text (Dec 9: "Text first (there doesnt need to be a separate font. we can have font size and styling here)", "A user should be able
- * to customize it as an all text or individually", "it should open as a drop down", "mix the bold/italic in with font"): Size, Font
- * (with Bold and Italic) and Color, each for all text at once or one kind at a time. Size and Font go by the kind of text, told apart
- * by its face (TEXT_KINDS: Titles and names, Labels, Numbers, Text, Rules text; the stylesheet routes every font through
- * --arc-t{f,z,w,i}-<kind>, see gen/type_css.py); Color goes by where the text sits (Side text, Labels, Portrait names, Footer text), so
- * a colour stays readable on its own ground. A kind follows the all-text value until it has its own.
+ * HUD themes. A theme is one of: Sheet (PF2e's character sheet: crimson sidebars, parchment, blue tab strip), Dark, My
+ * class (the sheet tinted with the character's class colours), one theme per PF2e class, or one of the player's own. A
+ * theme sets seven parts: Main (--pf-red: sidebars and headers), Strip (--pf-blue: the tab strip), Trim (--pf-gold:
+ * gold lines and labels; Border in the editor), Panel (the middle: parchment or plain), Text (--ah-ink on the dark
+ * parts), and the display and body fonts. The stylesheet works out every other shade from them. Picking: one A–Z list
+ * with three breaks, Custom first (your own and imported, left out while there are none), then ArcVeil Themes (My class
+ * first, then Sheet and Dark), then Class Themes. No sorting and nothing folds. Search reads names and colour words; a
+ * break with nothing found is left out. One colour at a time, sorted by the colour a part uses: your own themes set
+ * their colours one by one, in five categories (THEME_CATEGORIES). Text first; then Main, Footer and Border, each the
+ * theme's own colour with every part that uses it below it (Main: Right side, Turn tab, Selected tab, End Turn,
+ * Highlights; Footer: Movement, Tabs and each of the 11, Buttons and each of the 8; Border: Actions, Reactions,
+ * Portrait frames); then Cards (Panel and each kind). A colour that isn't set follows its category's colour (or keeps
+ * ArcHUD's own), so a theme looks as it did until a colour is set. A tab with its own colour keeps it when it's the
+ * selected tab, lit. Text: Size, Font (with Bold and Italic) and Color, each for all text at once or one kind at a
+ * time. Size and Font go by the kind of text, told apart by its face (TEXT_KINDS: Titles and names, Labels, Numbers,
+ * Text, Rules text; the stylesheet routes every font through --arc-t{f,z,w,i}-<kind>); Color goes
+ * by where the text sits (Side text, Labels, Portrait names, Footer text), so a colour stays readable on its own
+ * ground. A kind follows the all-text value until it has its own.
  */
 import { MODULE_ID, setting } from "./constants.mjs";
 
 export const HUD_STYLES = Object.freeze(["sheet", "class", "custom", "dark"]);
 
-/** [main, strip] for each PF2e class: the main colour tints sidebars and headers, the strip colour the tab bar.
- *  Mains that were too light for the HUD's cream text are deeper (Dec 10 readability check, Emily: "the deeper is better"): each
- *  darkened just enough for 7:1 against the text. Champion, Cleric, Exemplar and Monk changed most. */
+/**
+ * [main, strip] for each PF2e class: the main colour tints sidebars and headers, the strip colour the tab bar. Mains
+ * that were too light for the HUD's cream text are deeper: each darkened just enough for 7:1 against the text.
+ * Champion, Cleric, Exemplar and Monk changed most.
+ */
 export const CLASS_COLORS = Object.freeze({
   alchemist: ["#2c5621", "#4f3412"], animist: ["#475126", "#24364a"], barbarian: ["#7d1f0d", "#3b2a1a"], bard: ["#5e1a56", "#1f2a5e"],
   champion: ["#5f4915", "#1f2f5e"], cleric: ["#5f4a15", "#33245e"], commander: ["#263a5c", "#5e1a1a"], druid: ["#2d5628", "#4a3a1a"],
@@ -44,9 +39,11 @@ export const CLASS_COLORS = Object.freeze({
 
 /** PF2e's own look, for drawing Sheet and for filling the parts a theme leaves empty. */
 export const SHEET_PARTS = Object.freeze({ main: "#5e0000", strip: "#171f69", trim: "#e9d7a1", text: "#f3e9d2", panel: "parchment", display: "", body: "" });
-/** Dark (Dec 7: "the dark mode" had "noticable immediate issues"): the sheet's styles with charcoal sidebars and strip, muted gold
- *  trim and a dark middle panel, so every part of the HUD is drawn by the same rules as the other themes. The trim is a little
- *  brighter than at first (#c9a24a): the dimmed labels on the dark sidebars read at 4.5:1 (testing, Dec 10). */
+/**
+ * Dark: the sheet's styles with charcoal sidebars and strip, muted gold trim and a dark middle panel, so every part of
+ * the HUD is drawn by the same rules as the other themes. The trim is a little brighter than at first (#c9a24a): the
+ * dimmed labels on the dark sidebars read at 4.5:1.
+ */
 const DARK_PARTS = Object.freeze({ main: "#2a2630", strip: "#1d1b22", trim: "#d1aa52", text: "#eee3d1", panel: "dark", display: "", body: "" });
 export const PANELS = Object.freeze(["parchment", "plain", "dark"]);
 export const FAMILIES = Object.freeze(["red", "brown", "gold", "green", "blue", "purple", "grey"]);
@@ -76,9 +73,9 @@ export const ELEMENT_KEYS = Object.freeze([
 /** Text colours, by where the text sits: Side text (the theme's Text), Labels, Portrait names, Footer text. */
 export const TEXT_COLOURS = Object.freeze(["text", "labels", "names", "ftext"]);
 /**
- * Where each setting sits in the editor (D, Dec 9). A category with a lead starts with that colour, and every part below uses it until
- * it has its own. Rows are colour keys, "panel", a group that opens to its own rows (its lead sets them all), or one of Text's three:
- * Size, Font (with Bold and Italic) and Color, each opening to every kind.
+ * Where each setting sits in the editor. A category with a lead starts with that colour, and every part below uses it
+ * until it has its own. Rows are colour keys, "panel", a group that opens to its own rows (its lead sets them all), or
+ * one of Text's three: Size, Font (with Bold and Italic) and Color, each opening to every kind.
  */
 export const THEME_CATEGORIES = Object.freeze([
   { id: "text", rows: [{ prop: "size" }, { prop: "font" }, { prop: "color", lead: "tall", items: TEXT_COLOURS }] },
@@ -141,8 +138,8 @@ const FACE_STACKS = { titles: "Eczar, Georgia, serif", labels: "\"Roboto Condens
 export const SIZE_MIN = 70, SIZE_MAX = 150, SIZE_STEP = 10;
 const TYPE_PROPS = ["size", "font", "bold", "italic"];
 /**
- * A theme's text settings, cleaned: { all: { size, font, bold, italic, color }, <kind>: { size, font, bold, italic } }, each only
- * what's set. Themes from before Dec 9 had two fonts: Display (now Titles and names) and Body (now Rules text).
+ * A theme's text settings, cleaned: { all: { size, font, bold, italic, color }, <kind>: { size, font, bold, italic } },
+ * each only what's set. Display (now Titles and names) and Body (now Rules text).
  */
 export function cleanType(raw, { display = "", body = "" } = {}) {
   const one = (v, withColour) => {
@@ -345,8 +342,8 @@ export function applyCurrentTheme(root, actor) {
 
 /** Every theme there is, with what the cards show. */
 export function allThemes({ actor = null, mine = mineList(), current = currentThemeId() } = {}) {
-  // ArcVeil Themes are PF2e Sheet and Dark for now (Dec 10: "ArcVeil themes should only be PF2e Sheet and Dark for now"); My class
-  // still works for a table already using it, it just isn't listed.
+  // ArcVeil Themes are PF2e Sheet and Dark for now; My class still works for a table already using it, it just isn't
+  // listed.
   const ids = ["sheet", "dark", ...Object.keys(CLASS_COLORS).map(slug => `class:${slug}`), ...mine.map(entry => `mine:${entry.id}`)];
   return ids.map(id => {
     const theme = themeById(id, { actor, mine });
@@ -365,7 +362,6 @@ export function matches(entry, query) {
   return (FAMILY_WORDS[entry.family] ?? []).some(word => word.startsWith(q) && q.length >= 3);
 }
 
-/** ArcVeil Themes, in the order Emily named them (Dec 10). */
 const OURS = ["sheet", "dark"];
 /** The breaks on the Theme page, in order. */
 export const BREAKS = Object.freeze(["custom", "ours", "classes"]);

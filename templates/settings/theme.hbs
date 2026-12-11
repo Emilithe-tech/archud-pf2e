@@ -1,8 +1,6 @@
-{{!-- The Theme page (board Round 62, Dec 9, order 3): the preview, then every theme A–Z in three breaks (Custom, ArcVeil Themes, Class Themes), or the editor. --}}
+{{!-- The Theme page: the preview, then every theme A–Z in three breaks (Custom, ArcVeil Themes, Class Themes), or the editor. --}}
 {{#*inline "acf-preview"}}
-{{!-- The whole HUD drawn in the theme's colours, at the HUD's own proportions (board Round 62, preview 3), one piece per colour a
-     theme can set (layout B): every tab and button, each card kind. In the editor it dims everything but the colours the picked or
-     hovered row changes (data-focus lists them). --}}
+{{!-- The whole HUD drawn in the theme's colours, at the HUD's own proportions, one piece per colour a theme can set: every tab and button, each card kind. In the editor it dims everything but the colours the picked or hovered row changes (data-focus lists them). --}}
 <div class="acf-prev {{#if preview.dark}}dark{{/if}} {{#if preview.plain}}plain{{/if}}" style="{{preview.style}}" data-theme-preview{{#if editor.focus}} data-focus="{{editor.focus}}"{{/if}}>
   <span class="pt"><i class="pips"></i><i class="nm"></i><i class="cl"></i></span>
   <span class="turn"><i></i><i></i></span>
@@ -23,7 +21,7 @@
   <button type="button" class="dots" data-action="themeMenu" data-group="{{group}}" aria-label="{{localize 'ARCHUD.Settings.Theme.More'}}" aria-expanded="{{#if menu}}true{{else}}false{{/if}}"><i class="fa-solid fa-ellipsis"></i></button>
   {{#if menu}}
   <div class="acf-cmenu" data-card-menu role="menu">
-    {{!-- Use, Edit, Duplicate, Export (Dec 10); Edit on a theme that isn't yours edits a copy of it. --}}
+    {{!-- Use, Edit, Duplicate, Export; Edit on a theme that isn't yours edits a copy of it. --}}
     <button type="button" role="menuitem" data-action="themeUse">{{localize "ARCHUD.Settings.Theme.Use"}}</button>
     <button type="button" role="menuitem" data-action="themeEdit">{{localize "ARCHUD.Settings.Theme.Edit"}}</button>
     <button type="button" role="menuitem" data-action="themeDup">{{localize "ARCHUD.Settings.Theme.Duplicate"}}</button>
@@ -35,11 +33,7 @@
 {{/inline}}
 {{#with theme}}
 {{#if editor}}
-{{!-- The editor (board Round 62, Dec 9, D): the categories down the left (Text, then the theme's colours with their swatch, then
-     Cards) with how many unsaved changes each has (the only numbers), the picked category's rows beside them. Every row has the same
-     four columns: arrow (a row that opens), icon (where it goes on the HUD, or a sample of the text), name (and a dot while it's
-     changed and not saved), control (a colour box, all the same size, or Text's controls). Main, Footer and Border start with that
-     colour; Tabs, Buttons and Text's Size, Font and Color open to each of theirs. Duplicate, Export and Delete sit under ⋯. --}}
+{{!-- The editor: the categories down the left (Text, then the theme's colours with their swatch, then Cards) with how many unsaved changes each has (the only numbers), the picked category's rows beside them. Every row has the same four columns: arrow (a row that opens), icon (where it goes on the HUD, or a sample of the text), name (and a dot while it's changed and not saved), control (a colour box, all the same size, or Text's controls). Main, Footer and Border start with that colour; Tabs, Buttons and Text's Size, Font and Color open to each of theirs. Duplicate, Export and Delete sit under ⋯. --}}
 <div class="acf-edhead" data-theme="mine:{{editor.id}}">
   <button type="button" class="acf-back" data-action="themeBack"><i class="fa-solid fa-chevron-left"></i>{{localize "ARCHUD.Settings.Theme.Themes"}}</button>
   <input type="text" class="acf-name" value="{{editor.name}}" maxlength="40" data-theme-name aria-label="{{localize 'ARCHUD.Settings.Theme.Name'}}">
@@ -92,7 +86,7 @@
 </div>
 {{else}}
 {{> acf-preview}}
-{{!-- A title like the other pages', the search beside it (Dec 10: T2); New theme and Import are in the footer. --}}
+{{!-- A title like the other pages', the search beside it; New theme and Import are in the footer. --}}
 <div class="acf-tools">
   <h3>{{localize "ARCHUD.Settings.Theme.Themes"}}</h3>
   <span class="sp"></span>

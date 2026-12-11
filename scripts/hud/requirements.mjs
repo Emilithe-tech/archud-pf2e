@@ -1,6 +1,6 @@
 /**
- * PF2e basic actions that only make sense in some situations. The HUD dims them and lists them after the actions you
- * can take right now, but doesn't block them: the GM may know better (a mount nearby, a fall in progress).
+ * Basic actions that only make sense in some situations. The HUD dims them and lists them after the actions you can
+ * take right now, but doesn't block them: the GM may know better (a mount nearby, a fall in progress).
  */
 import { getCombatEconomy } from "./economy.mjs";
 import { hasCondition, heldShield } from "./pf2e.mjs";

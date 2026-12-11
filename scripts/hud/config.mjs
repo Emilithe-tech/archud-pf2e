@@ -1,13 +1,10 @@
 /**
- * ArcHUD's settings window (board Rounds 55–59; Emily, Dec 6: "So I want to design the actual settings window", "iterate on 1.",
- * "instead of display it should be Theme", "lets start with 1  have the rows be collapsable", "yea looks good implement").
- *
- * Sections down the left: This computer (Theme, Layout, Show, Rolls, Keys), the GM's own (Intel on click) and the table's (Economy,
- * Dying, Intel). Every section but Theme is the rows of the menu beside the swords button. Theme (Round 62, Dec 9): the whole HUD
- * drawn in the theme's colours, search and New theme, then every theme A–Z in three breaks (Custom, ArcVeil Themes, Class Themes;
- * see themeGroups); Import sits in the footer in place of Reset. Hovering a card previews it, a click puts it on, ⋯ gives Use ·
- * Duplicate · Export (no stars since Dec 9), Edit opens your own in the editor. Right-click the swords to open it (Dec 7: the quick menu that sat in
- * between is gone).
+ * ArcHUD's settings window. Sections down the left: This computer (Theme, Layout, Show, Rolls, Keys), the GM's own
+ * (Intel on click) and the table's (Economy, Dying, Intel). Every section but Theme is the rows of the menu beside the
+ * swords button. Theme: the whole HUD drawn in the theme's colours, search and New theme, then every theme A–Z in three
+ * breaks (Custom, ArcVeil Themes, Class Themes; see themeGroups); Import sits in the footer in place of Reset. Hovering
+ * a card previews it, a click puts it on, ⋯ gives Use · Duplicate · Export, Edit opens your own in the editor.
+ * Right-click the swords to open it.
  */
 import { MODULE_ID, setting } from "./constants.mjs";
 import { bindingFromEvent, keyPage, resetKey, resetKeys, setKey } from "./keys.mjs";
@@ -24,7 +21,7 @@ const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 const S = key => L(`ARCHUD.Settings.${key}`);
 const T = key => L(`ARCHUD.Settings.Theme.${key}`);
 const ICONS = { theme: "fa-palette", display: "fa-display", keys: "fa-keyboard", auto: "fa-gears", game: "fa-dice-d20" };
-// Keys is called Hotkeys (Dec 9: "next is keys - this should be changed to Hotkeys")
+// Keys is called Hotkeys
 const TITLES = { theme: "Nav.theme", display: "Nav.display", keys: "Keys", auto: "Nav.auto", game: "Nav.game" };
 const HEX = /^#[0-9a-f]{6}$/i;
 /** Every colour the editor sets: the four a theme always had (by their new names), Text's all-text colour and the rest one by one. */
@@ -93,7 +90,6 @@ function pickerOf(hex, held) {
   return { h: hsv.h, s: hsv.s, v: hsv.v, sx: +(hsv.s * 100).toFixed(1), vy: +((1 - hsv.v) * 100).toFixed(1), hx: +(hsv.h / 3.6).toFixed(1) };
 }
 
-/* ---------- the editor (board Round 62, Dec 9, layout B) ---------- */
 
 /** Where a colour goes, drawn as a little HUD with that part lit (tabs, buttons and card kinds show their own icon instead). */
 const SHAPES = { pl: [0, 3, 5, 12.4], pr: [25, 3, 5, 12.4], turn: [5.6, 4.7, 4.8, 1.7], ls: [5.6, 6.9, 4.8, 8.5], mid: [11, 6.9, 8, 8.5], rs: [19.6, 6.9, 4.8, 8.5], foot: [0, 16.1, 30, 3.2] };
@@ -153,8 +149,9 @@ function focusOf(keys, values) {
 }
 const groupLabel = group => T(`Group.${group}`);
 
-/* ---------- unsaved changes (Dec 9, 14:31: "the numbers should only be in the category and that is to show the user the number of
-   unsaved changes"): the editor works on a copy of the theme and nothing reaches the HUD until Save ---------- */
+/*
+ * --------- unsaved changes: the editor works on a copy of the theme and nothing reaches the HUD until Save ----------.
+ */
 
 /** A theme of your own as the editor holds it: everything Save writes. */
 export function draftOf(own) {
@@ -187,8 +184,9 @@ function sampleOf(kind, value) {
 const PROP_ICONS = { size: "fa-text-height", font: "fa-font", color: "fa-palette" };
 
 /**
- * The editor for one of your own themes (D, Dec 9): the categories down the left (Text, then the theme's colours with their swatch,
- * then Cards), the picked one's rows beside them, every row on the same four columns (arrow · icon · name · control).
+ * The editor for one of your own themes: the categories down the left (Text, then the theme's colours with their
+ * swatch, then Cards), the picked one's rows beside them, every row on the same four columns (arrow · icon · name ·
+ * control).
  */
 export function editorContext(state, mine = mineList()) {
   const saved = mine.find(entry => entry.id === state.editing);
@@ -313,15 +311,14 @@ export function themePage(state = {}, actor = heroActor()) {
   };
 }
 
-/** Pages that became part of another (Display, Dec 9; Automation and Game settings, Dec 9). */
+/** Pages that became part of another. */
 const OLD_SECTIONS = { layout: "display", show: "display", rolls: "display", economy: "auto", dying: "auto", gmhere: "game", intel: "game" };
 
 /** Everything the window shows. */
 export function configContext(state = {}, { gm = Boolean(globalThis.game?.user?.isGM), actor = heroActor() } = {}) {
   const rows = sectionRows({ gm, combo: state.combo ?? null });
-  // Two groups (board Round 62, nav 1): the player's settings, then the Game Master's. The player's are Theme, Display (what Layout,
-  // Show and Rolls held, Dec 9) and Hotkeys; the Game Master's are Automation and Game settings (Dec 9, in place of Intel on click,
-  // Economy, Dying and Intel).
+  // Two groups: the player's settings, then the Game Master's. The player's are Theme, Display and Hotkeys; the Game
+  // Master's are Automation and Game settings.
   const groups = [
     { label: S("Group.player"), items: ["theme", "display", "keys"] },
     ...(gm ? [{ label: S("Group.gm"), gm: true, items: ["auto", "game"] }] : [])
@@ -334,9 +331,10 @@ export function configContext(state = {}, { gm = Boolean(globalThis.game?.user?.
     id: section, title: S(TITLES[section]), gm: groups.find(group => group.items.includes(section))?.gm ?? false,
     rows: rows[section] ?? null, keys: section === "keys" ? keyPage({ waiting: state.keyWait ?? null }) : null,
     theme: section === "theme" ? themePage(state, actor) : null,
-    // Theme has no Reset: Import takes its place in the footer while the list shows (Round 62, Dec 9). Hotkeys' Reset puts back every key.
+    // Theme has no Reset: Import takes its place in the footer while the list shows. Hotkeys' Reset puts back every
+    // key.
     canReset: section !== "theme", canImport: section === "theme" && !state.editing,
-    // While editing, the footer's left button puts every part of the theme back to its default (Dec 9).
+    // While editing, the footer's left button puts every part of the theme back to its default.
     canResetTheme: section === "theme" && Boolean(state.editing && mineList().some(entry => entry.id === state.editing))
   };
   // while editing, Discard and Save take Close's place (the window's × still closes it)
@@ -380,7 +378,7 @@ export async function resetSection(section) {
 
 /* ---------- the window ---------- */
 
-/** How long the pointer rests on a row before its description shows (Dec 9: "a 5 second delay"). */
+/** How long the pointer rests on a row before its description shows. */
 export const TIP_DELAY = 5000;
 
 let WindowClass = null;
@@ -402,15 +400,14 @@ export function configClass() {
           Object.assign(this.state, { section: target.dataset.section, editing: null, menuFor: null, query: "", picking: null, edMenu: false, combo: null, keyWait: null });
           return this.render();
         }),
-        // Save and close (Dec 10: "make the close button "save and close" and red"): settings are kept as they change; a theme being
-        // edited is saved first.
+        // Save and close: settings are kept as they change; a theme being edited is saved first.
         closeConfig: act(async function () {
           if (this.state.editing && this.state.draft) await this.#save();
           return this.close();
         }),
-        // Game settings' Change order opens the reveal order's own window (Dec 9)
+        // Game settings' Change order opens the reveal order's own window.
         orderOpen: act(function () { openOrder(); }),
-        // Hotkeys (Dec 9, style 1): click a key's box, then press the new key; Clear leaves it with none, Cancel keeps the old one
+        // Hotkeys: click a key's box, then press the new key; Clear leaves it with none, Cancel keeps the old one.
         keySet: act(function (event, target) {
           this.state.keyWait = this.state.keyWait === target.dataset.key ? null : target.dataset.key;
           return this.render();
@@ -445,7 +442,7 @@ export function configClass() {
           this.state.menuFor = this.state.menuFor === key ? null : key;
           return this.render();
         }),
-        // Duplicate: from a card's ⋯ the copy joins Custom and the list stays; from the editor's ⋯ the copy opens (Dec 10)
+        // Duplicate: from a card's ⋯ the copy joins Custom and the list stays; from the editor's ⋯ the copy opens.
         themeDup: act(async function (event, target) {
           if (!(await this.#leave())) return;
           const id = await duplicateTheme(target.closest("[data-theme]").dataset.theme);
@@ -458,7 +455,7 @@ export function configClass() {
           Object.assign(this.state, { editing: id, menuFor: null, part: null, picking: null, held: null, edMenu: false, open: [], draft: null });
           return this.render();
         }),
-        // Edit: your own theme opens; any other (PF2e Sheet, Dark, a class) can't change, so a copy of it opens (Dec 10)
+        // Edit: your own theme opens; any other (PF2e Sheet, Dark, a class) can't change, so a copy of it opens.
         themeEdit: act(async function (event, target) {
           const theme = target.closest("[data-theme]").dataset.theme;
           const id = theme.startsWith("mine:") ? theme.replace(/^mine:/, "") : await duplicateTheme(theme);
@@ -473,7 +470,7 @@ export function configClass() {
         // unsaved changes: Save writes them (the HUD changes then), Discard puts the theme back as it was saved
         themeSave: act(async function () { await this.#save(); return this.render(); }),
         themeDiscard: act(function () { Object.assign(this.state, { draft: null, picking: null, held: null }); return this.render(); }),
-        // the editor (D): a category, a row opening to each of its colours or kinds of text, the ⋯ menu
+        // The editor: a category, a row opening to each of its colours or kinds of text, the ⋯ menu.
         themeCat: act(function (event, target) { Object.assign(this.state, { cat: target.dataset.cat, picking: null, part: null }); return this.render(); }),
         themeGroup: act(function (event, target) {
           const open = new Set(this.state.open ?? []);
@@ -726,8 +723,8 @@ export function configClass() {
         else if (this.state.menuFor || this.state.edMenu) { event.stopPropagation(); Object.assign(this.state, { menuFor: null, edMenu: false }); this.render(); }
         else if (event.target.closest("[data-theme-search]") && this.state.query) { event.stopPropagation(); Object.assign(this.state, { query: "", focusSearch: true }); this.render(); }
       });
-      // A row's description (Dec 9: "option a with a 5 second delay"): no (i); hover anywhere on the row and after five seconds
-      // its description shows in Foundry's tooltip beside the name. Leaving the row (or clicking it) calls it off.
+      // A row's description: no (i); hover anywhere on the row and after five seconds its description shows in
+      // Foundry's tooltip beside the name. Leaving the row (or clicking it) calls it off.
       const tipOff = () => {
         clearTimeout(this.#tipTimer);
         this.#tipTimer = null;

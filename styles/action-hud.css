@@ -1,6 +1,5 @@
-/* ArcHUD (PF2e): the Veilrunner system's action HUD (features/action-hud),
-   restyled with PF2e's crimson, bronze and parchment. Layout: the hero on the left, cards or a composer in the middle, the target on the right,
-   and a rail with the turn's economy, the action tabs and shortcuts. Designed for 1920×1080; no visible scrollbars. */
+/* Layout: the hero on the left, cards or a composer in the middle, the target on the right, and a rail with the turn's
+   economy, the action tabs and shortcuts. Designed for 1920×1080; no visible scrollbars. */
 
 #archud {
   --ah-bright: #fbf6ec;
@@ -1083,7 +1082,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-tgt .ah-row { grid-template-columns: 60px minmax(0, 1fr) auto; }
 #archud .ah-tgt .ah-row > :last-child { white-space: nowrap; }
 
-/* ===== Design board rounds 1-12 (from review/proposals.css) ===== */
 /* Proposals for the PF2e action HUD, layered over the module's stylesheet.
    .px-vh = visual hierarchy pass, .px-nt = other notable changes. A frame with both shows both. */
 
@@ -1096,13 +1094,13 @@ body.arc-hud-active #chat-notifications { display: none; }
    VISUAL HIERARCHY
    ============================================================ */
 
-/* VH1 labels step back so the numbers lead */
+/* Labels step back so the numbers lead */
 #archud.px-vh.ah-sheet :is(.ah-hero, .ah-tgt) .ah-lbl { color: color-mix(in srgb, var(--pf-gold) 85%, transparent); font-size: 11px; }
 #archud.px-vh.ah-sheet .ah-mid :is(.ah-gxcap, .ah-k2, .ah-dlh) { color: #6e6152; font-weight: 600; font-size: 9.5px; letter-spacing: 0.1em; }
 #archud.px-vh .ah-tstats em,
 #archud.px-vh .ah-tiwr em { opacity: 0.75; }
 
-/* VH2 HP leads the hero: the biggest number, the thickest bar; Focus and Hero Points sit quieter */
+/* HP leads the hero: the biggest number, the thickest bar; Focus and Hero Points sit quieter */
 #archud.px-vh .ah-hero .ah-rows > .ah-row:first-child { grid-template-columns: 60px minmax(0, 1fr) auto; height: 22px; }
 #archud.px-vh .ah-hero .ah-rows > .ah-row:first-child .ah-fig { font-size: 18px; }
 #archud.px-vh .ah-hero .ah-rows > .ah-row:first-child .ah-fig small { font-size: 12px; }
@@ -1111,7 +1109,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px-vh .ah-hero .ah-rows > .ah-row:not(:first-child) .ah-fig { font-size: 12px; }
 #archud.px-vh .ah-hero .ah-rows > .ah-row:not(:first-child) .ah-bar { height: 5px; }
 
-/* VH3 one strong red per view: the filter, End turn and the Target tab stop competing with the cards and the primary button */
+/* One strong red per view: the filter, End turn and the Target tab stop competing with the cards and the primary button */
 #archud.px-vh.ah-sheet .ah-tfilt { background: transparent; box-shadow: none; }
 #archud.px-vh.ah-sheet .ah-tfilt button.on { background: transparent; box-shadow: inset 0 -2px 0 var(--pf-red); border-radius: 0; color: var(--pf-red); }
 #archud.px-vh.ah-sheet .ah-tfilt button.on .ah-pg { color: var(--pf-red); }
@@ -1122,14 +1120,14 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px-vh.ah-sheet .ah-wa.on { background: transparent; border-radius: 0; box-shadow: inset 0 -2px 0 var(--pf-red); color: var(--pf-red); }
 #archud.px-vh.ah-sheet .ah-wa.on i { color: var(--pf-red); }
 
-/* VH4 your turn reads as a state, not a button */
+/* Your turn reads as a state, not a button */
 #archud.px-vh.ah-sheet .ah-statchip { gap: 7px; padding: 0 4px 0 0; background: transparent; color: #24613f; font-size: 12px; }
 #archud.px-vh.ah-sheet .ah-statchip i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #2f6a4c; color: #fff; font-size: 9px; box-shadow: 0 0 0 3px rgba(47, 106, 76, 0.22); }
 #archud.px-vh.ah-sheet .ah-statchip.waiting,
 #archud.px-vh.ah-sheet .ah-statchip.ended { background: transparent; box-shadow: none; color: var(--ah-muted); }
 #archud.px-vh.ah-sheet .ah-statchip.waiting i { background: #8a7d6e; box-shadow: none; }
 
-/* VH5 actions left are the turn's key number: bigger glyphs, the reaction row smaller */
+/* Actions left are the turn's key number: bigger glyphs, the reaction row smaller */
 #archud.px-vh .ah-estack { gap: 1px; }
 #archud.px-vh .ah-erow:first-child { height: 19px; }
 #archud.px-vh .ah-erow:first-child .ah-pgs { --ds: 15px !important; gap: 2px; }
@@ -1138,7 +1136,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px-vh .ah-erow:last-child { height: 11px; opacity: 0.85; }
 #archud.px-vh .ah-erow:last-child .ah-pgs { --ds: 10px !important; }
 
-/* VH6 cards: the name and the bonus lead; the category band shrinks to a coloured edge */
+/* Cards: the name and the bonus lead; the category band shrinks to a coloured edge */
 #archud.px-vh .ah-card { grid-template-rows: 13px minmax(0, 1fr); }
 #archud.px-vh.ah-sheet .ah-band { background: linear-gradient(90deg, color-mix(in srgb, var(--dc) 16%, transparent), transparent 70%); box-shadow: inset 0 2px 0 var(--dc); color: var(--dc); font-size: 8.5px; }
 #archud.px-vh.ah-sheet .ah-band b { color: color-mix(in srgb, var(--dc) 70%, #000); opacity: 0.6; font-size: 9px; }
@@ -1150,11 +1148,11 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px-vh.ah-sheet .ah-card.px-empty .ah-cbonus em { color: #7a5a14; }
 #archud.px-vh .ah-card.px-empty .ah-cart { filter: grayscale(0.7) opacity(0.6); }
 
-/* VH7 composer: the art caption repeats the header's damage, so it steps down */
+/* Composer: the art caption repeats the header's damage, so it steps down */
 #archud.px-vh .ah-artc.hasimg .ah-big { font-size: 15px; opacity: 0.85; }
 #archud.px-vh .ah-hite b { font-size: 24px; }
 
-/* VH8 multiple attack: the modifier is the answer, the attack number is the label; picked option gets a filled pill */
+/* Multiple attack: the modifier is the answer, the attack number is the label; picked option gets a filled pill */
 #archud.px-vh .ah-gl.two .ah-gi { height: 14px; font-size: 10px; }
 #archud.px-vh .ah-gl.two em { order: 0; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(19px * var(--arc-tz-numbers, 1))/1.05 var(--arc-tf-numbers, var(--arc-font-figure)); }
 #archud.px-vh .ah-gl { border-radius: 4px; }
@@ -1162,14 +1160,14 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px-vh.ah-sheet .ah-mid .ah-gl:not(.on) em { color: #6b5d50; }
 #archud.px-vh.ah-sheet .ah-mid .ah-gl .ah-spip { display: none; }
 
-/* VH9 footer: one primary, then the secondary buttons, then the roll options grouped and quiet */
+/* Footer: one primary, then the secondary buttons, then the roll options grouped and quiet */
 #archud.px-vh.ah-sheet .ah-mid .ah-f2 .ah-btn:not(.primary) { background: transparent; }
 #archud.px-vh.ah-sheet .ah-mid .ah-f2 .ah-ib { box-shadow: none; color: #6b5d50; }
 #archud.px-vh .ah-rollbar { gap: 0; padding: 2px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--ah-edge); }
 #archud.px-vh.ah-sheet .ah-mid :is(.ah-rt, .ah-rbonus) { background: transparent; box-shadow: none; color: #6b5d50; }
 #archud.px-vh .ah-f2 .ah-btn.primary { height: 42px; }
 
-/* VH10 spell rank: compact chips instead of a full-width bar; slots left leads */
+/* Spell rank: compact chips instead of a full-width bar; slots left leads */
 #archud.px-vh .ah-levels { display: flex !important; gap: 4px; }
 #archud.px-vh .ah-tn { width: 34px; height: 26px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--ah-edge-2); }
 #archud.px-vh .ah-tn.cur { margin: 0; height: 26px; box-shadow: none; }
@@ -1182,20 +1180,20 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px-vh .ah-cp.k-spell .ah-h2 .ah-sp + .ah-tg2 > span { color: #fff; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(20px * var(--arc-tz-numbers, 1))/1 var(--arc-tf-numbers, var(--arc-font-figure)); }
 #archud.px-vh .ah-cp.k-spell .ah-h2 .ah-sp + .ah-tg2 i { font-size: 15px; }
 
-/* VH11 target: known numbers lead, unknowns fade */
+/* Target: known numbers lead, unknowns fade */
 #archud.px-vh .ah-tstats span:first-child b { font-size: 17px; }
 #archud.px-vh .ah-tstats .unk { background: transparent; box-shadow: inset 0 0 0 1px rgba(216, 195, 132, 0.2); }
 #archud.px-vh .ah-tstats .unk :is(b, em),
 #archud.px-vh .ah-tiwr .unk :is(b, em) { opacity: 0.45; }
 #archud.px-vh .ah-tiwr .t-weaknesses b { font-size: 13px; font-weight: 700; }
 
-/* VH12 tab strip: empty tabs and zero counts recede */
+/* Tab strip: empty tabs and zero counts recede */
 #archud.px-vh .ah-rtabs button.empty > i { opacity: 0.4; }
 #archud.px-vh .ah-rtabs button.empty b,
 #archud.px-vh .ah-tools button b.px-zero { display: none; }
 #archud.px-vh .ah-tools button:has(b.px-zero) > i { opacity: 0.55; }
 
-/* VH13 GM reveal: what players can see is filled and bright; hidden facts dim */
+/* GM reveal: what players can see is filled and bright; hidden facts dim */
 #archud.px-vh.ah-sheet .ah-mid .ah-gl:has(.ah-spip i.av) .ah-gi,
 #archud.px-vh.ah-sheet .ah-mid .ah-gl:has(.ah-spip i.av) em { opacity: 0.5; }
 /* damage table: only the types that change something stand out, and the number sits by its name */
@@ -1206,7 +1204,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px-vh.ah-sheet .ah-mid .ah-dc.t-weak b { color: #a3400f; }
 #archud.px-vh.ah-sheet .ah-mid .ah-dc.t-res b { color: #1f4f86; }
 
-/* VH14 initiative: rolling is the only thing to do, so its button is the biggest thing in the panel */
+/* Initiative: rolling is the only thing to do, so its button is the biggest thing in the panel */
 #archud.px-vh .ah-init .ah-btn.ah-init-roll { justify-self: stretch; height: 40px; font-size: 13px; }
 #archud.px-vh .ah-init-formula { font-size: 14px; }
 
@@ -1214,39 +1212,39 @@ body.arc-hud-active #chat-notifications { display: none; }
    OTHER NOTABLE CHANGES
    ============================================================ */
 
-/* NT1 the composer footer fits: Strike is no longer cut off at the right edge */
+/* The composer footer fits: Strike is no longer cut off at the right edge */
 #archud.px-nt .ah-f2 { gap: 8px; }
 #archud.px-nt .ah-f2 .ah-btn { padding: 0 11px; letter-spacing: 0.05em; }
 #archud.px-nt .ah-f2 .ah-btn.primary { padding: 0 16px; letter-spacing: 0.06em; }
 
-/* NT2 your own defenses under the hero's bars, where the space was empty (same boxes as the target's) */
+/* Your own defenses under the hero's bars, where the space was empty (same boxes as the target's) */
 #archud.px-nt .ah-hero .ah-mystats { margin-top: 10px; }
 #archud.px-nt .ah-hero .ah-mystats.ah-tstats { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); cursor: default; }
 
-/* NT3 PF2e trait tags in the composer header, like the sheet's */
+/* PF2e trait tags in the composer header, like the sheet's */
 #archud .ah-ttags { display: inline-flex; gap: 4px; flex: none; }
 #archud .ah-ttag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--pf-gold-edge, #d8c384); border-radius: 2px; background: color-mix(in srgb, var(--pf-red, #5e0000) 70%, #000); color: #fff; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 600) calc(10px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--sans-serif-condensed, "Roboto Condensed"), sans-serif); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 #archud.px-nt .ah-ttags { display: inline-flex !important; }
 
-/* NT4 facts the GM hasn't revealed show as a hidden mark instead of a question mark */
+/* Facts the GM hasn't revealed show as a hidden mark instead of a question mark */
 #archud.px-nt :is(.ah-tstats, .ah-tiwr) .unk b { font-size: 0; }
 #archud.px-nt :is(.ah-tstats, .ah-tiwr) .unk b::after { content: "\f070"; font: var(--fa-font-solid); font-size: 10px; color: color-mix(in srgb, var(--pf-gold, #e9d7a1) 55%, transparent); }
 
-/* NT5 spell slots as pips, like Hero Points and the composer's prepared pips */
+/* Spell slots as pips, like Hero Points and the composer's prepared pips */
 #archud .ah-slotpips { gap: 3px; align-items: center; }
 #archud.px-nt .ah-slotpips { display: inline-flex !important; }
 #archud .ah-slotpips i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--pf-blue, #171f69); }
 #archud .ah-slotpips i.on { background: var(--pf-blue, #171f69); }
 
-/* NT6 bigger icons on compact cards: spells and basic actions are recognisable at a glance */
+/* Bigger icons on compact cards: spells and basic actions are recognisable at a glance */
 #archud.px-nt .ah-bd { grid-template-columns: 34px minmax(0, 1fr); gap: 1px 9px; padding: 0 8px 0 6px; }
 #archud.px-nt .ah-bd > img { width: 34px; height: 34px; border-radius: 3px; object-fit: cover; }
 #archud.px-nt .ah-bd > i { font-size: 22px; }
 
-/* NT7 party faces in the handle are big enough to tell apart */
+/* Party faces in the handle are big enough to tell apart */
 #archud.px-nt .ah-pstack .ah-pimg { width: 24px; height: 24px; margin-left: -3px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--pf-gold-edge, #d8c384); }
 
-/* NT8 chat: the roll total shows once, on the right */
+/* Chat: the roll total shows once, on the right */
 #archud.px-nt .ah-cc .t .o + b { display: none; }
 #archud.px-nt .ah-cc .t .o { font-size: 11px; }
 
@@ -1258,7 +1256,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .px2-add { display: none !important; }
 #archud.px2 .px2-cur { display: none !important; }
 #archud.px2 .px2-add { display: revert !important; }
-/* round 1's stat boxes are replaced by the sidebar layout below */
+/* 's stat boxes are replaced by the sidebar layout below. */
 #archud.px2 .ah-hero .ah-mystats.px-add { display: none !important; }
 
 /* cards keep the sheet's solid band; only the name grows */
@@ -1349,9 +1347,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-fh .ah-rpips.hero i.on { background: #e05a4a; box-shadow: inset 0 0 0 1.5px #e05a4a; }
 #archud .ah-cc.ask > i { color: #b9c6ff; }
 
-/* ============================================================
-   ROUND 3: fixes to round 2 (on top of .px-vh .px-nt .px2)
-   ============================================================ */
 #archud .px3-add { display: none !important; }
 #archud.px3 .px3-cur { display: none !important; }
 #archud.px3 .px3-add { display: revert !important; }
@@ -1412,9 +1407,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px3 .ah-hero .ah-rows > .ah-row,
 #archud.px3 .ah-hero .ah-rows > .ah-row:first-child { grid-template-columns: 44px minmax(0, 1fr) 64px; gap: 6px; }
 
-/* ============================================================
-   ROUND 4: on top of round 3
-   ============================================================ */
 #archud .px4-add { display: none !important; }
 #archud.px4 .px4-cur { display: none !important; }
 #archud.px4 .px4-add { display: revert !important; }
@@ -1477,9 +1469,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px4 .ah-bd .ah-cr { grid-column: 1 / -1; grid-row: 2; gap: 6px; }
 #archud.px4 .ah-card.px-genicon .ah-bd strong { grid-column: 1; }
 
-/* ============================================================
-   ROUND 5: on top of round 4
-   ============================================================ */
 #archud .px5-add { display: none !important; }
 #archud.px5 .px5-cur { display: none !important; }
 #archud.px5 .px5-add { display: revert !important; }
@@ -1516,9 +1505,8 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-card.k-check .ah-bd > i { color: var(--dc); }
 #archud .ah-card.k-check .ah-lore { color: var(--ah-muted); font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 600) calc(9.5px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.08em; text-transform: uppercase; }
 
-/* ============================================================
-   ROUND 6: clean-up of colour and framing (on top of round 5)
-   ============================================================ */
+/* ============================================================ ROUND 6: clean-up of colour and framing
+   ============================================================. */
 /* the sidebar texture has gold lines baked into its edges; widen it slightly so they fall outside the panel */
 #archud.px6.ah-sheet:not(.ah-tinted) :is(.ah-hero, .ah-tgt) { background-size: calc(100% + 14px) 100%, auto; background-position: center, center; }
 
@@ -1585,7 +1573,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px6.ah-sheet .ah-art { border: 2px solid var(--pf-gold-edge); border-radius: 6px; }
 #archud.px6.ah-sheet .ah-artu { border: 2px solid var(--pf-gold-edge); border-radius: 6px; }
 
-/* ===================== Round 7 (prototype): attack result, area shapes, several targets ===================== */
+/* Attack result, area shapes, several targets =====================. */
 /* ---------- after the attack: the roll, its result (correctable), and the damage that result calls for ---------- */
 #archud.px7 .pt-roll { display: flex; align-items: center; gap: 10px; min-width: 0; }
 #archud.px7 .pt-total { color: var(--ah-ink); font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(24px * var(--arc-tz-numbers, 1))/1 var(--arc-tf-numbers, var(--arc-font-figure)); }
@@ -1675,7 +1663,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px7 .pt-tgb { margin-right: 2px; color: #fff; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(18px * var(--arc-tz-numbers, 1))/1 var(--arc-tf-numbers, var(--arc-font-figure)); }
 #archud.px7 .pt-pop { position: absolute; z-index: 9; top: calc(100% + 8px); right: 0; display: grid; padding: 6px; border-radius: 4px; background: #f3ecdf; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 0 0 1px var(--pf-gold-edge); }
 
-/* ---------- Round 7, after comments ---------- */
 /* the result: the total, with Hit (or Critical hit, Miss) under it in its colour */
 #archud.px7 .ah-hite.pt-hres > small { display: inline-flex; align-items: center; gap: 3px; }
 #archud.px7 .pt-cap { font-weight: 700 !important; }
@@ -1715,7 +1702,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px7 .ah-gls .pt-mapb.map-0 { box-shadow: inset 0 0 0 1px rgba(23, 31, 105, 0.3); color: color-mix(in srgb, var(--pf-blue) 70%, transparent); }
 #archud.px7 .ah-gls .pt-mapb.map-2 { background: #5e0000; color: #fff; }
 
-/* ---------- Round 8 ---------- */
 /* mini portraits: framed like the sheet's portraits */
 #archud.px8 .pt-port { width: 32px; height: 32px; border-radius: 3px; box-shadow: 0 0 0 1.5px var(--pf-gold-edge); object-fit: cover; object-position: 50% 20%; background: #2a1712; }
 #archud.px8 .pt-mcard { grid-template-columns: 34px minmax(0, 1fr) auto; }
@@ -1726,7 +1712,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px8 .pt-desc b { font-weight: 700; }
 #archud.px8 .pt-fb { gap: 10px; }
 
-/* ---------- Round 9 ---------- */
 /* the composer body: inputs on the left, what happens on the right (same column on every composer) */
 #archud.px9 .ah-ac:has(> .pt-out) { display: grid !important; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 18px; }
 #archud.px9 .ah-ac:has(> .pt-out) > .ah-lv { grid-area: 1 / 1; }
@@ -1761,7 +1746,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px9 .pt-sqdmg { position: absolute; z-index: 1; right: 8px; bottom: 26px; color: #fff; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(26px * var(--arc-tz-numbers, 1))/1 var(--arc-tf-numbers, var(--arc-font-figure)); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
 #archud.px9 .pt-sqname { position: absolute; z-index: 1; left: 7px; right: 7px; bottom: 7px; overflow: hidden; color: #fff; font: var(--arc-ti-body, normal) var(--arc-tw-body, 600) calc(11.5px * var(--arc-tz-body, 1))/1.15 var(--arc-tf-body, var(--arc-font-body)); text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px #000; }
 
-/* ---------- Round 10 ---------- */
 /* MAP beside the to-hit it changes, in the header */
 #archud.px10 .pt-hmap { display: inline-flex; align-items: center; align-self: center; height: 20px; margin-right: 10px; padding: 0 7px; border: 1px solid rgba(255, 220, 170, 0.55); border-radius: 2px; background: rgba(0, 0, 0, 0.22); color: #ffdcaa; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(11px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 #archud.px10 .pt-hmap.map-0 { border-color: rgba(255, 255, 255, 0.28); color: rgba(255, 255, 255, 0.62); }
@@ -1780,7 +1764,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px10 .pt-sq.ally::after { border-color: #7ea6e0; }
 #archud.px10 .pt-sq.on::after { border-color: #f3d77a; border-width: 3px; }
 
-/* ---------- Round 11 ---------- */
 /* the art's caption: the action cost, then the traits, on one line */
 #archud.px11 .pt-artline { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 #archud.px11 .pt-cost { display: inline-flex; align-items: center; margin-right: 3px; color: var(--pf-gold-edge); }
@@ -1788,7 +1771,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 /* every action's rules text sits under its rows */
 #archud.px11 .ah-ascr > .pt-desc { margin: 10px 0 0; }
 
-/* ---------- Round 12 ---------- */
 /* tighter rows so an Abilities row fits with the rules text, no scrolling */
 #archud.px12 .ah-ac { row-gap: 6px; }
 #archud.px12 .ah-ascr > .ah-gxrows > .ah-gxr { min-height: 36px; padding: 3px 0; }
@@ -1808,9 +1790,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px12 .pt-tog.on .pt-sw { background: rgb(23, 31, 105); }
 #archud.px12 .pt-tog.on .pt-sw::after { left: 14px; }
 #archud.px12 .pt-tog.on { box-shadow: inset 0 0 0 1px rgb(23, 31, 105); }
-/* ===== end of design board rounds ===== */
-/* ===== Module-only adjustments to the design board layers ===== */
-/* the "3 targets" chip sits at the top of the target column (on the board it floated over the HUD) */
+/* The "3 targets" chip sits at the top of the target column. */
 #archud .ah-tgt { position: relative; }
 #archud.px7 .ah-tgt .ah-side > .pt-back { position: static; flex: none; align-self: flex-start; order: -1; margin-bottom: 2px; }
 /* the target cards and list rows are buttons in the module */
@@ -1855,7 +1835,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 /* the rank row's slot count takes the room it needs ("0/1 prepared") */
 #archud.px-vh .ah-lv.level { grid-template-columns: 52px minmax(0, 1fr) auto; }
 
-/* ===== Live round 4 (Nov 30): a smaller art frame, and the footer runs the whole width of the composer ===== */
+/* A smaller art frame, and the footer runs the whole width of the composer =====. */
 #archud.px12 .ah-cp { grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 8px; }
 #archud.px12 .ah-cp > .ah-ab { grid-template-columns: 196px minmax(0, 1fr); column-gap: 18px; min-height: 0; }
 #archud.px12 .ah-cp > .ah-ab > .ah-artu { height: 100%; min-height: 0; }
@@ -1893,7 +1873,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 /* one creature's save on a spell's result card: the result is a button (roll it, or change it), like a target card's tag */
 #archud .pt-ocard .pt-osave { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
 #archud .pt-ocard.none .pt-osave { color: #e9d7a1; font-size: 26px; text-decoration: underline dotted rgba(233, 215, 161, 0.6); text-underline-offset: 6px; }
-/* ===== Round 13 (Intel): the target's defenses as tag rows; the GM's reveal switches ===== */
+/* The target's defenses as tag rows; the GM's reveal switches =====. */
 #archud.px12 .ah-cp.k-defenses .ah-ascr { display: flex; flex-direction: column; gap: 0; }
 #archud.px12 .pt-intel .ah-gxr { min-height: 40px; padding: 4px 0; border-top: 1px solid var(--ah-div); }
 #archud.px12 .pt-intel .ah-gxr:first-child { border-top: 0; }
@@ -1928,7 +1908,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 /* the creature's portrait fills the art frame */
 #archud.px12 .ah-cp.k-defenses .ah-aimg { object-position: 50% 18%; }
 
-/* ===== Live round 6 (Nov 30): action glyphs on the buttons, not "1 action" ===== */
+/* Action glyphs on the buttons, not "1 action" =====. */
 #archud .ah-bcost { display: inline-flex; align-items: center; margin-left: 8px; }
 #archud .ah-bcost .ah-pg { color: inherit; }
 #archud .ah-btn:not(.primary) .ah-bcost .ah-pg { color: var(--pf-red, inherit); }
@@ -1937,9 +1917,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px12 .ah-cp .ah-gxr[data-group="actions"] .ah-gl { min-width: 72px; justify-content: center; }
 #archud.px12 .ah-cp .ah-gxr[data-group="actions"] .ah-gl .ah-gi { display: none; }
 
-/* ===== Live round 7 (Nov 30): Rules view, a composer that fits Emily's screen, footer and rail tabs ===== */
-/* Emily's 2560×1440 with the sidebar open lays the HUD out 1724px wide, so the middle column is ~924px, not the
-   board's 1120. The outcome column gives way down to 250px, so the rows keep room for three Multi-attack steps. */
+/* The outcome column gives way down to 250px, so the rows keep room for three Multi-attack steps. */
 #archud.px9 .ah-ac:has(> .pt-out) { grid-template-columns: minmax(0, 1fr) clamp(250px, calc(100% - 470px), 360px); }
 /* target cards need their three across; a spell's rows (the stat strip) can wrap instead */
 #archud.px9 .ah-ac:has(> .pt-out.fb) { grid-template-columns: minmax(0, 1fr) clamp(250px, calc(100% - 300px), 360px); }
@@ -1959,7 +1937,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .pt-rules hr { height: 0; margin: 8px 0; border: 0; border-top: 1px solid rgba(169, 146, 114, 0.6); }
 #archud .pt-rules h4 { margin: 10px 0 4px; padding: 6px 0 0; border: 0; border-top: 1px solid rgba(169, 146, 114, 0.6); color: var(--pf-red, #5e0000); font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(11px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.1em; text-transform: uppercase; }
 
-/* Composer footer (Emily: "the footer has issues"): one height, one border, glyphs close to their verb */
+/* Composer footer: one height, one border, glyphs close to their verb. */
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 { gap: 6px; }
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 :is(.ah-btn, .ah-btn.primary) { height: 36px; }
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 .ah-btn.ah-ib { width: 36px; padding: 0; box-shadow: inset 0 0 0 1px rgb(169, 146, 114); color: #5d544c; font-size: 13px; }
@@ -1976,12 +1954,10 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-bcost { margin-left: 2px; }
 #archud.px12 .ah-cp > .ah-f2 .ah-btn:not(.primary) .ah-bcost .ah-pg { color: inherit; }
 
-/* Rail tabs: Emily, Dec 1: "the reversed tabs in the footer were changed to buttons change it back please" — the
-   live-round-7 boxes are gone; the tabs hang from the bar's top edge again with their count badges */
+/* The tabs hang from the bar's top edge again with their count badges. */
 /* the stat strip wraps rather than cutting its last tile; a target card's result tag keeps its words clear of Apply */
 #archud.px12 .pt-stats { flex-wrap: wrap; row-gap: 6px; }
 #archud.px9 .pt-sq:has(.pt-apply) .pt-deg { max-width: calc(100% - 40px); height: auto; min-height: 17px; padding: 2px 5px; white-space: normal; line-height: 1.05; text-overflow: clip; }
-/* a shield's five actions (Strike, Raise, Change Grip, Sheathe, Drop) stay on one line at Emily's width */
 #archud.px12 .ah-ac > .ah-lv.wrow .ah-wa { gap: 5px; padding: 0 6px; letter-spacing: 0.05em; }
 #archud.px12 .ah-ac > .ah-lv.wrow .ah-wacts { gap: 1px; }
 /* the result card in a narrow outcome column (250px): smaller words, and a long one may take two lines */
@@ -1992,11 +1968,11 @@ body.arc-hud-active #chat-notifications { display: none; }
   #archud.px9 .pt-otot { gap: 5px; font-size: 24px; }
   #archud.px9 .pt-otot i { font-size: 16px; }
 }
-/* the bonus stepper: − and + centred in their boxes, so "− ±0 +" is evenly spaced (Emily, Dec 1) */
+/* The bonus stepper: − and + centred in their boxes, so "− ±0 +" is evenly spaced. */
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 .ah-rbonus button { display: grid; place-items: center; padding: 0; text-align: center; color: #5d544c; }
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 .ah-rbonus button:hover { color: #2c2622; }
 
-/* Damage strip like PF2e's chat card (live round 7, Emily: "icons where appropriate and a breakdown") */
+/* Damage strip like PF2e's chat card */
 #archud.px9 .pt-odmg.rolled { display: grid; gap: 7px; align-items: stretch; padding: 10px 14px 11px; }
 #archud.px9 .pt-odmg .pt-ddtop { display: flex; align-items: center; gap: 10px; min-width: 0; }
 #archud.px9 .pt-odmg .pt-ddtop > i { align-self: center; }
@@ -2036,7 +2012,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px9 .pt-odmg .pt-dapp.done { border-color: rgba(143, 227, 159, 0.7); color: #8fe39f; }
 #archud.px12 .pt-ocard.spell .pt-odmg.rolled { padding: 12px 14px; }
 
-/* Spell variants (live round 7): no caption; each is an icon, a word, and its glyphs and distance under the word */
+/* Spell variants: no caption; each is an icon, a word, and its glyphs and distance under the word. */
 #archud.px12 .ah-ascr .ah-gxr[data-group="overlay"] { grid-template-columns: minmax(0, 1fr); padding: 2px 0 6px; }
 #archud.px12 .ah-ascr .ah-gxr[data-group="overlay"] > .ah-gxcap { display: none; }
 #archud.px12 .ah-ascr .ah-gxr[data-group="overlay"] .ah-gls { flex-wrap: wrap; gap: 6px; }
@@ -2047,10 +2023,10 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px12.ah-sheet .ah-mid .ah-cp.k-spell .ah-ascr .ah-gxr[data-group="overlay"] .ah-gls > .ah-gl.pt-var > .ah-spip .ah-pg { color: inherit; }
 #archud.px12.ah-sheet .ah-mid .ah-cp.k-spell .ah-ascr .ah-gxr[data-group="overlay"] .ah-gls > .ah-gl.pt-var > small { grid-row: 2; grid-column: 3; justify-self: start; max-width: none; margin: 0; opacity: 0.8; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 600) calc(10.5px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.04em; text-transform: none; }
 
-/* Cards fill the middle evenly (Emily: "evenly space the cards"): the columns stretch instead of leaving a gap at the end */
+/* Cards fill the middle evenly: the columns stretch instead of leaving a gap at the end. */
 #archud.px4 .ah-mid .ah-cards { grid-template-columns: repeat(auto-fill, minmax(119px, 1fr)); }
 
-/* Damage row (live round 7): the formula first, with its type's icon and name; the weapon's choice of type after it */
+/* Damage row: the formula first, with its type's icon and name; the weapon's choice of type after it. */
 #archud.px12 .ah-ascr .ah-gxr .ah-gls > .pt-dform { order: -1; display: inline-flex; align-items: center; gap: 6px; flex: none; margin: 0 10px 0 0; white-space: nowrap; }
 #archud.px12 .ah-ascr .ah-gxr[data-group="versatile"] .ah-gls > .pt-dform { margin: 0 10px 0 0; }
 #archud.px12 .pt-dform .pt-dficon { color: #5d544c; font-size: 15px; }
@@ -2059,27 +2035,25 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px12 .ah-ascr .ah-gxr[data-group="versatile"] .ah-gls > .ah-gl { gap: 5px; padding: 0 7px; }
 #archud.px12 .ah-ascr .ah-gxr[data-group="versatile"] .ah-gls > .ah-gl em { letter-spacing: 0.03em; }
 
-/* Portrait frames (Emily, Dec 1: "make the backgrounds of the portrait frames black"): black behind the figure, and the
-   name's shade at the bottom in black too, so the picture sits in its frame */
+/* Portrait frames: black behind the figure, and the name's shade at the bottom in black too, so the picture sits in its
+   frame. */
 #archud.ah-sheet :is(.ah-hero, .ah-tgt) .ah-art:not(.ah-init-art) { overflow: hidden; background: #000; }
 #archud.ah-sheet :is(.ah-hero, .ah-tgt) .ah-art:not(.ah-init-art)::after { background: linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.92)); }
-/* Dec 1 (Emily: "the images are still getting pushed outside the portrait frame"): the whole picture sits inside the
-   frame. A wide creature (the Juvenile Horned Dragon's art is 1658×1350, wings to both edges) was cropped to its middle by
-   cover; contain shows all of it on the frame's black, a little above centre to stay clear of the name. */
+/* The whole picture sits inside the frame. A wide creature (the Juvenile Horned Dragon's art is 1658×1350, wings to
+   both edges) was cropped to its middle by cover; contain shows all of it on the frame's black, a little above centre
+   to stay clear of the name. */
 #archud.ah-sheet :is(.ah-hero, .ah-tgt) .ah-art:not(.ah-init-art) > img { object-fit: contain; object-position: 50% 40%; }
-/* the same in the composer's art frame (Emily: "same issue for in the composer"): the whole picture on black, kept above
-   the traits line at the bottom */
+/* The same in the composer's art frame: the whole picture on black, kept above the traits line at the bottom. */
 #archud.ah-sheet .ah-cp .ah-artc.hasimg { background: #000; }
 #archud.px12.ah-sheet .ah-cp .ah-artc.hasimg > .ah-aimg { object-fit: contain; object-position: 50% 35%; }
 /* the Intel footer's "Forget all" is a word button, not a 36px icon box */
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 > .ah-btn.ah-ib[data-action="resetIntel"] { width: auto; gap: 7px; padding: 0 12px; }
 
-/* The hero sidebar as Emily arranged it on the board (Round 17, Dec 1: "edited the sidebar … the sidebar isnt perfect
-   please make it perfect"), on one grid. Top: HP and Shield rows (PF2e's icons, the bar, the figure), Focus Points under
-   them (the name at the left, the pips at the right), AC as a plain number on the right of all three behind a fine
-   line. Bottom: a line, then the saves and Perception / Class DC / Spell DC as two rows of three — the name, then the
-   die and the number. Gaps: 6px between the top rows, 12px around the line and between the two rows of rolls; the
-   three roll columns share the width with 9px between them. Hero Points moved onto the portrait. */
+/* Top: HP and Shield rows (PF2e's icons, the bar, the figure), Focus Points under them (the name at the left, the pips
+   at the right), AC as a plain number on the right of all three behind a fine line. Bottom: a line, then the saves and
+   Perception / Class DC / Spell DC as two rows of three — the name, then the die and the number. Gaps: 6px between the
+   top rows, 12px around the line and between the two rows of rolls; the three roll columns share the width with 9px
+   between them. Hero Points moved onto the portrait. */
 #archud.px4 .ah-hero .ah-side:has(> .pt-vit) { display: flex; flex-direction: column; gap: 0; }
 #archud .ah-hero .pt-vit { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; column-gap: 8px; flex: none; }
 #archud .ah-hero .pt-vrows { display: grid; row-gap: 6px; align-content: start; min-width: 0; }
@@ -2106,13 +2080,12 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-hero .pt-cv > b { color: #f3e6c4; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 600) calc(15px * var(--arc-tz-numbers, 1))/1 var(--arc-tf-numbers, var(--arc-font-figure)); text-decoration: none; }
 #archud .ah-hero .pt-roll { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; border: 1px solid rgba(233, 215, 161, 0.3); border-radius: 3px; background: rgba(0, 0, 0, 0.18); color: #f3ead8; font-size: 10px; cursor: pointer; }
 #archud .ah-hero .pt-roll:hover { border-color: var(--pf-gold-edge, #d8c384); background: rgba(233, 215, 161, 0.16); color: #fff; }
-/* Hero Points on the portrait (Dec 1, Emily: "move the hero points to the pc portrait"): a small dark pill on the
-   top-left, mirroring the conditions on the top-right */
+/* Hero Points on the portrait: a small dark pill on the top-left, mirroring the conditions on the top-right. */
 #archud .ah-hero .ah-art > .pt-heropts { position: absolute; z-index: 2; top: 8px; left: 8px; display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 7px; border: 1px solid rgba(216, 195, 132, 0.45); border-radius: 10px; background: rgba(0, 0, 0, 0.62); }
 /* the portrait's line under the name: "Level 3 Human Fighter", one line */
 #archud .ah-hero .ah-plate > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-/* Pinned party members on top of the composer area (live round 7) */
+/* Pinned party members on top of the composer area. */
 #archud .ah-mid > .pt-pins { position: absolute; z-index: 6; left: 0; bottom: calc(100% + 8px); display: flex; flex-wrap: wrap-reverse; gap: 6px; max-width: 100%; pointer-events: none; }
 #archud .pt-pins .pt-pin { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 18px; align-items: center; gap: 7px; width: 196px; height: 36px; padding: 0 5px 0 5px; border: 1px solid var(--pf-gold-edge, #d8c384); border-radius: 4px; background: linear-gradient(180deg, var(--pf-red, #5e0000), var(--pf-red-dark, #3a0000)); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); cursor: pointer; pointer-events: auto; }
 #archud .pt-pins .pt-pin:hover, #archud .pt-pins .pt-pin.on { filter: brightness(1.12); }
@@ -2125,7 +2098,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .pt-pins .pt-pin.bad .ah-plhp { color: #ffb3b3; }
 #archud .pt-pins .ah-rpin { width: 18px; height: 18px; color: var(--pf-gold, #e9d7a1); font-size: 9.5px; opacity: 1; }
 
-/* Hero Point reroll (live round 7): PF2e's Hero Point icon beside the result's d20 total */
+/* Hero Point reroll: PF2e's Hero Point icon beside the result's d20 total. */
 #archud.px9 .pt-ores .pt-hero { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; margin-left: -4px; padding: 0; border: 1px solid rgba(233, 215, 161, 0.5); border-radius: 50%; background: rgba(0, 0, 0, 0.25); color: var(--pf-gold, #e9d7a1); font-size: 15px; cursor: pointer; }
 #archud.px9 .pt-ores .pt-hero:hover { border-color: var(--pf-gold-edge, #d8c384); background: rgba(233, 215, 161, 0.18); color: #fff; }
 #archud.px9 .pt-ores:has(.pt-hero) { justify-content: flex-start; }
@@ -2134,24 +2107,24 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud.px12.ah-sheet .ah-mid .ah-cp.k-spell .ah-ascr .ah-gxr[data-group="overlay"] .ah-gls > .ah-gl.pt-var > .ah-spip .ah-pg { color: currentColor; opacity: 0.9; }
 #archud.px12.ah-sheet .ah-mid .ah-cp.k-spell .ah-ascr .ah-gxr[data-group="overlay"] .ah-gls > .ah-gl.pt-var.on > :is(.ah-spip, small, .ah-gi) { color: #fff; }
 
-/* Intel at Emily's width (924px middle): the reveal switches take two lines, so the rows are a little shorter */
+/* The reveal switches take two lines, so the rows are a little shorter. */
 #archud.px12 .pt-intel .ah-gxr { min-height: 34px; padding: 2px 0; }
 #archud.px12 .pt-intel [data-group="reveal"] .pt-tog { height: 25px; padding: 0 7px 0 5px; gap: 5px; }
 #archud.px12 .pt-intel [data-group="reveal"] .ah-gls { row-gap: 3px; }
 #archud.px12 .pt-intel .pt-itag { height: 24px; }
 
-/* Live round 8 (Dec 1): a situational bonus set (+1) reads in dark red, not white on the parchment */
+/* A situational bonus set (+1) reads in dark red, not white on the parchment. */
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 .ah-rbonus.on { background: rgba(94, 0, 0, 0.08); }
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 .ah-rbonus.on b { color: var(--pf-red, #5e0000); }
 #archud.px12.ah-sheet .ah-mid .ah-cp > .ah-f2 .ah-rbonus.on button { color: #5d544c; }
 /* Turning on Stoke Flames (1 → 1d6) mustn't push the damage-type buttons along: the formula keeps a fixed slot */
 #archud.px12 .ah-ascr .ah-gxr[data-group="versatile"] .ah-gls > .pt-dform { min-width: 100px; margin-right: 6px; font-size: 16px; }
 
-/* Round 15 B (Emily's pick): the Damage row holds the formula alone; the type choice is the Type row under it */
+/* The Damage row holds the formula alone; the type choice is the Type row under it. */
 #archud.px12 .ah-ascr .ah-gxr[data-group="damage"] .ah-gls > .pt-dform { gap: 7px; font-size: 18px; }
 #archud.px12 .ah-ascr .ah-gxr[data-group="damage"] .pt-dform .pt-dficon { font-size: 15px; }
 
-/* Pinned party as tabs on the middle's top edge (Round 15 E, Emily's pick): room for six across */
+/* Pinned party as tabs on the middle's top edge: room for six across. */
 #archud .ah-mid > .pt-pins { left: 12px; right: 12px; bottom: 100%; flex-wrap: nowrap; gap: 3px; }
 #archud .pt-pins .pt-pin { flex: 0 1 146px; width: auto; min-width: 0; height: 32px; grid-template-columns: 24px minmax(0, 1fr) auto 14px; gap: 6px; padding: 0 5px; border-bottom: 0; border-radius: 6px 6px 0 0; box-shadow: none; }
 #archud .pt-pins .ah-pimg { width: 24px; height: 24px; }
@@ -2162,8 +2135,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .pt-pins .pt-pin.down { filter: grayscale(0.7) brightness(0.85); }
 #archud .ah-phandle .ah-pmore { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: 2px; padding: 0 4px; border: 1px solid rgba(233, 215, 161, 0.5); border-radius: 3px; color: var(--pf-gold, #e9d7a1); font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(10.5px * var(--arc-tz-numbers, 1))/1 var(--arc-tf-numbers, var(--arc-font-figure)); }
 
-/* The bar above the cards (Round 15, Emily: search and filters as one group on the left, the search opening to the right
-   over the tabs; the turn in the middle; End Turn on the right; the page arrows beside the cards) */
+/* The bar above the cards */
 #archud .ah-turn .pt-browse { display: inline-flex; flex: 0 1 auto; align-items: center; min-width: 0; height: 34px; padding: 0 8px 0 0; border: 1px solid rgba(169, 146, 114, 0.75); border-radius: 4px; }
 #archud .ah-turn .pt-browse .pt-sbtn { display: inline-grid; flex: none; place-items: center; width: 34px; height: 32px; margin-right: 8px; padding: 0; border: 0; border-right: 1px solid rgba(169, 146, 114, 0.6); border-radius: 3px 0 0 3px; background: none; color: #5d544c; font-size: 12px; }
 #archud .ah-turn .pt-browse .pt-sbtn:hover { background: rgba(94, 0, 0, 0.06); color: var(--pf-red, #5e0000); }
@@ -2172,8 +2144,8 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-turn .pt-browse.searching .ah-sfield { flex: 1 1 auto; height: 32px; padding: 0 6px 0 8px; box-shadow: none; transform-origin: left center; }
 #archud .ah-mid.m-search .ah-turn .pt-browse .ah-sfield { transform-origin: left center; }
 #archud .ah-turn .pt-turnmid { display: inline-flex; flex: none; align-items: center; gap: 0; }
-/* Dec 2 (Emily picked board Round 33 · 2, "I think this will be fine"): the pager is a scrollbar beside the cards — a track
-   with the thumb where this page sits in the list, arrows at the ends; a click on the track goes to that page. */
+/* The pager is a scrollbar beside the cards — a track with the thumb where this page sits in the list, arrows at the
+   ends; a click on the track goes to that page. */
 #archud .ah-inner > .pt-vpager.pt-sbar { position: absolute; right: 6px; top: 51px; bottom: 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 16px; }
 #archud .ah-inner > .pt-sbar > button { flex: none; display: grid; place-items: center; width: 16px; height: 14px; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; color: #6e6152; font-size: 9px; }
 #archud .ah-inner > .pt-sbar > button:hover:not([disabled]) { color: #5e0000; }
@@ -2184,19 +2156,18 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-inner > .pt-sbar .pt-track:hover .pt-thumb { background: #7a1410; }
 #archud .ah-inner > .ah-cards.paged { margin-right: 28px; }
 
-/* Party pictures without borders (Dec 1, Emily: "remove the border on the party icons"): no gold box, and the token's
-   face zoomed past its painted ring, on the Party tab, in the party list and on the pinned tabs */
+/* Party pictures without borders: no gold box, and the token's face zoomed past its painted ring, on the Party tab, in
+   the party list and on the pinned tabs. */
 #archud.px2 .ah-pstack .ah-pimg,
 #archud .ah-plist .ah-pl .ah-pimg,
 #archud .pt-pins .ah-pimg { border: 0; border-radius: 3px; background: #000; box-shadow: none; }
 #archud :is(.ah-pstack, .ah-plist, .pt-pins) .ah-pimg img { object-fit: cover; object-position: 50% 50%; transform: scale(1.7); }
 
-/* This turn, the plan and readied actions use the whole width (Dec 1, Emily: "action history fixes"): the px12 art column
-   rule squeezed these art-less lists into 196px, so "Draw (1H)" showed as "D." */
+/* This turn, the plan and readied actions use the whole width: the px12 art column rule squeezed these art-less lists
+   into 196px, so "Draw (1H)" showed as "D.". */
 #archud.px12 .ah-cp > .ah-ab.noart { grid-template-columns: minmax(0, 1fr); }
 
-/* This turn as a table (Dec 1, Emily picked Round 18 C): step, action, cost, attack penalty (only where there was one),
-   result, Undo to here */
+/* This turn as a table: step, action, cost, attack penalty (only where there was one), result, Undo to here. */
 #archud .pt-htbl { width: 100%; border-collapse: collapse; color: #2c2622; font: var(--arc-ti-body, normal) var(--arc-tw-body, 400) calc(14px * var(--arc-tz-body, 1))/1.2 var(--arc-tf-body, var(--arc-font-body)); }
 #archud .pt-htbl th { padding: 0 10px 8px; border-bottom: 1px solid rgba(94, 74, 52, 0.35); color: #6e6152; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(10.5px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.08em; text-align: left; text-transform: uppercase; white-space: nowrap; }
 #archud .pt-htbl td { height: 40px; padding: 0 10px; border-bottom: 1px solid rgba(94, 74, 52, 0.15); color: #6a5a48; vertical-align: middle; white-space: nowrap; }
@@ -2205,24 +2176,25 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .pt-htbl td.g { color: var(--pf-red, #5e0000); }
 #archud .pt-htbl td.u { width: 1%; text-align: right; }
 #archud .pt-htbl .ah-chk { width: 22px; height: 22px; }
-/* Foundry paints every <table> (a background, striped rows, a dark header with its own border and text colour, a margin), and in
-   its dark theme the rows go grey under the dark text (Dec 7, Emily: "found an issue with the history page"). This table draws its own. */
+/* Foundry paints every <table> (a background, striped rows, a dark header with its own border and text colour, a
+   margin), and in its dark theme the rows go grey under the dark text. This table draws its own. */
 #archud .pt-htbl { margin: 0; background: none; border: 0; }
 #archud .pt-htbl :is(thead, tfoot) { background: none; border: 0; border-radius: 0; color: inherit; font-weight: inherit; text-align: left; text-shadow: none; }
 #archud .pt-htbl :is(tbody, thead) tr, #archud .pt-htbl tbody tr:is(:nth-child(odd), :nth-child(even)) { background: none; }
-/* A macro before it runs (Dec 7): its steps in the history's table; a step this character doesn't have is dimmed. Any other macro: its script. */
+/* A macro before it runs: its steps in the history's table; a step this character doesn't have is dimmed. Any other
+   macro: its script. */
 #archud .pt-mtbl th:last-child, #archud .pt-mtbl td.g { width: 88px; }
 #archud .pt-mtbl tr.off td { opacity: 0.45; }
 #archud .pt-mcode { flex: 1 1 auto; min-height: 0; max-height: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid rgba(94, 74, 52, 0.25); border-radius: 3px; background: rgba(94, 74, 52, 0.07); color: #2c2622; font: 400 12px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 /* A cost of more than six actions: the number and one glyph (Run on a long macro). */
 #archud .ah-pgn { margin-right: 3px; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(13px * var(--arc-tz-numbers, 1))/1 var(--arc-tf-numbers, var(--arc-font-figure, Roboto), sans-serif); }
-/* A long macro scrolls inside the page; the header and the footer stay (Dec 7). */
+/* A long macro scrolls inside the page; the header and the footer stay. */
 #archud .ah-cp.k-macro > .ah-ab > .ah-ac { overflow: hidden; }
 #archud :is(.pt-mview, .pt-medit:not(.split), .pt-msteps, .pt-mlist, .pt-mdet) { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(94, 74, 52, 0.45) transparent; }
 #archud :is(.pt-mview, .pt-medit:not(.split)) { flex: 1 1 auto; }
 #archud .pt-mview > .pt-htbl, #archud .pt-mwrap > .pt-htbl { margin: 0; }
 
-/* A macro's edit mode (Dec 7, board Round 61): the table reads, a picked step's choices open beside the list. No drag handles: the row drags. */
+/* A macro's edit mode: the table reads, a picked step's choices open beside the list. No drag handles: the row drags. */
 #archud .pt-mwrap, #archud .pt-msteps { position: relative; }
 #archud .pt-medtbl { table-layout: fixed; width: 100%; }
 #archud .pt-medtbl :is(th, td).n { width: 28px; }
@@ -2294,15 +2266,14 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .pt-hres.f { background: #7a1f1f; }
 #archud .pt-hres.cf { background: #3a0a0a; }
 
-/* Hero Points on the portrait as bare pips (Dec 1, Emily picked Round 18 A): no name, no box */
+/* Hero Points on the portrait as bare pips: no name, no box. */
 #archud .ah-hero .ah-art > .pt-heropts { gap: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; top: 10px; left: 10px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)); }
 #archud .ah-hero .ah-art > .pt-heropts .ah-rpips { gap: 4px; }
 #archud .ah-hero .ah-art > .pt-heropts .ah-rpips i { width: 12px; height: 12px; background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1.5px rgba(233, 215, 161, 0.75); }
 #archud .ah-hero .ah-art > .pt-heropts .ah-rpips i.on { background: #e9d7a1; box-shadow: inset 0 0 0 1.5px #e9d7a1; }
 
-/* Condition icons (Dec 1, Emily picked Round 18: "conditions hover should allow you to move thouse mose over and mess with
-   the menu - clicking should open B"): hovering an icon shows its card beside the portrait, which stays while the
-   pointer is on it (value − and +, PF2e's text, Conditions / Chat / Remove); clicking opens the Conditions view */
+/* Condition icons: hovering an icon shows its card beside the portrait, which stays while the pointer is on it (value −
+   and +, PF2e's text, Conditions / Chat / Remove); clicking opens the Conditions view. */
 #archud :is(.ah-hero, .ah-tgt) { position: relative; }
 #archud .ah-cics .ah-ci { padding: 0; border: 0; background: none; cursor: pointer; }
 #archud .ah-cics .ah-ci:hover, #archud .ah-cics .ah-ci:focus-visible { outline: 2px solid #e9d7a1; outline-offset: 1px; }
@@ -2333,7 +2304,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .pt-cadd { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 #archud .pt-cadd select { width: 220px; height: 28px; border: 1px solid rgba(94, 74, 52, 0.45); border-radius: 4px; background: #fbf6ec; color: #2c2622; font: var(--arc-ti-body, normal) var(--arc-tw-body, 500) calc(13px * var(--arc-tz-body, 1))/1 var(--arc-tf-body, var(--arc-font-body)); }
 
-/* ===== The GM's creature panel (board rounds 20–33, built Dec 2): a creature's All tab ===== */
+/* ===== The GM's creature panel: a creature's All tab =====. */
 #archud .cr-bar { display: inline-block; flex: none; width: 110px; height: 6px; border-radius: 2px; background: rgba(0, 0, 0, 0.14); }
 #archud .cr-bar i { display: block; height: 100%; border-radius: 2px; background: #c2352b; }
 #archud .cr-body { display: grid; min-height: 0; padding: 10px 14px 12px; overflow: hidden; }
@@ -2503,7 +2474,6 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .cr-top .lvl { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 4px 0 9px; border: 1px solid #1f2f5e; border-radius: 4px; color: #2c2622; }
 #archud .cr-top .lvl b { color: #2c2622; }
 
-/* the panel's own pieces, beyond the board */
 #archud .ah-f2.cr-foot .cr-go { width: 174px; justify-content: flex-start; }
 #archud .ah-f2.cr-foot .cr-go .two b { display: block; max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #archud .ah-f2.cr-foot .cr-go.sug[disabled] { opacity: 0.7; cursor: default; }
@@ -2513,8 +2483,8 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .cr-search input::placeholder { color: #9a8a76; }
 #archud .cr-search:focus-within { border-color: #5e0000; }
 #archud .cr-scroll { display: grid; grid-auto-rows: max-content; align-content: start; gap: 2px; min-height: 0; padding-right: 8px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(94, 74, 52, 0.45) transparent; overscroll-behavior: contain; }
-/* rows as tall as what's in them: a list longer than the panel scrolls instead of squeezing its rows down to their min-height
-   (Dec 6, 23:55: Ezren's Active Conditions, PF2e's whole texts, overlapped each other) */
+/* Rows as tall as what's in them: a list longer than the panel scrolls instead of squeezing its rows down to their
+   min-height. */
 #archud .cr-list .cr-row, #archud .cr-cols { grid-template-columns: minmax(112px, 1fr) 56px minmax(150px, 1.7fr) 74px 76px; }
 #archud .cr-row .top { min-width: 0; overflow: hidden; }
 #archud .cr-row .top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2545,8 +2515,8 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .cr-split .cr-menu button i { width: 14px; color: #5e0000; text-align: center; }
 #archud .cr-split .cr-menu button:hover:not([disabled]) { background: rgba(94, 0, 0, 0.08); }
 #archud .cr-split .cr-menu button[disabled] { opacity: 0.45; cursor: default; }
-/* Dec 4, 16:59: out of actions, the composer's button is End turn, split like the All tab's; the caret holds Undo last and the
-   action itself, greyed, with why */
+/* Out of actions, the composer's button is End turn, split like the All tab's; the caret holds Undo last and the action
+   itself, greyed, with why. */
 #archud .ah-f2 .ah-endsplit { align-items: stretch; height: 38px; }
 #archud .ah-f2 .ah-endsplit .cr-go { height: 38px; gap: 10px; padding: 0 16px; text-align: left; }
 #archud .ah-f2 .ah-endsplit .cr-go > i { font-size: 15px; }
@@ -2556,8 +2526,8 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-f2 .ah-endsplit .caret { height: 38px; }
 #archud .cr-split .cr-menu button small { margin-left: auto; padding-left: 16px; color: #8a7a6a; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(9.5px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.06em; text-transform: uppercase; }
 
-/* ===== Dec 3: the turn order on the tab over the stats; the party in the middle (board Rounds 36–37) ===== */
-/* Dec 3, 01:12 (board Round 39, Emily's edit on r38-by): 215 × 37 from x 175; one type scale — turn 12.5, labels 9.5, numbers 13.5 */
+/* The turn order on the tab over the stats; the party in the middle =====. */
+/* 215 × 37 from x 175; one type scale — turn 12.5, labels 9.5, numbers 13.5. */
 #archud .ah-phandle.pt-ttab { left: 175px; right: auto; width: 215px; height: 37px; padding: 0; gap: 0; align-items: stretch; cursor: default; }
 #archud .ah-phandle.pt-ttab > span { display: grid; align-content: center; gap: 4px; padding: 0 9px; white-space: nowrap; }
 #archud .ah-phandle.pt-ttab > span + span { border-left: 1px solid rgba(233, 215, 161, 0.3); }
@@ -2571,7 +2541,35 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-phandle.pt-ttab.waiting .turn { color: #fff; }
 #archud .ah-phandle.pt-ttab .map { padding: 2px 4px; border-radius: 3px; background: #b3261e; }
 #archud .ah-phandle.pt-ttab .map.off { padding: 0; background: transparent; color: rgba(233, 215, 161, 0.5); }
-/* the Party tab on the middle column (board Round 39); pinned heroes beside it */
+/* Damage waiting on the hero: a flag above the turn tab and, open, a card over the tab. Both slide out from under the
+   portrait's right edge; this box clips them there and is as tall as the portrait stands above the column (282 + 12 - 182). */
+#archud .ah-hero .ah-inc { position: absolute; z-index: 2; left: 175px; bottom: 100%; width: 232px; height: 112px; overflow: hidden; pointer-events: none; }
+#archud .ah-hero .ah-inc > * { pointer-events: auto; }
+#archud .ah-hero .ah-inc-flag { position: absolute; left: 0; bottom: 43px; display: inline-flex; align-items: center; gap: 7px; height: 30px; margin: 0; padding: 0 12px 0 13px; border: 1.5px solid #e8c76a; border-left: 0; border-radius: 0 6px 6px 0; background: linear-gradient(180deg, #a1271b, #6d140d); box-shadow: 0 0 10px rgba(232, 80, 60, 0.45); color: #fff; cursor: pointer; }
+#archud .ah-hero .ah-inc-flag:hover { background: linear-gradient(180deg, #b52e20, #7c1810); }
+#archud .ah-hero .ah-inc-flag > i { font-size: 13px; }
+#archud .ah-hero .ah-inc-flag > b { font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(17px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); }
+#archud .ah-hero .ah-inc-flag > sup { top: 0; padding: 1px 5px; border-radius: 8px; background: #fff; color: #6d140d; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(10px * var(--arc-tz-labels, 1))/1.2 var(--arc-tf-labels, var(--arc-font-label)); }
+#archud .ah-hero .ah-inc-card { position: absolute; left: 0; bottom: 0; box-sizing: border-box; display: grid; align-content: space-between; width: 215px; height: 100%; padding: 8px 9px 7px 12px; border: 1px solid var(--pf-gold-edge, #d8c384); border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; background: linear-gradient(180deg, #2a1b14, #1b100c); color: #f3e9d2; }
+#archud .ah-hero .ah-inc-flag.enter { animation: ah-inc-out 0.32s cubic-bezier(0.2, 0.8, 0.3, 1); }
+#archud .ah-hero .ah-inc-card.enter { animation: ah-inc-out 0.36s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes ah-inc-out { from { transform: translateX(-100%); } }
+#archud .ah-hero .ah-inc-head { display: flex; align-items: center; gap: 7px; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+#archud .ah-hero .ah-inc-head > img { flex: none; width: 22px; height: 22px; border: 1px solid var(--pf-gold-edge, #d8c384); border-radius: 50%; object-fit: cover; object-position: 50% 20%; }
+#archud .ah-hero .ah-inc-head .from { overflow: hidden; color: #cbb68e; font: var(--arc-ti-body, normal) var(--arc-tw-body, 600) calc(12px * var(--arc-tz-body, 1))/1 var(--arc-tf-body, var(--arc-font-body)); text-overflow: ellipsis; white-space: nowrap; }
+#archud .ah-hero .ah-inc-head .of { flex: none; margin-left: auto; color: #e9d7a1; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(10px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.06em; text-transform: uppercase; }
+#archud .ah-hero .ah-inc-res { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+#archud .ah-hero .ah-inc-res .deg { color: #e9d7a1; font: var(--arc-ti-titles, normal) var(--arc-tw-titles, 700) calc(19px * var(--arc-tz-titles, 1))/1 var(--arc-tf-titles, var(--arc-font-display)); white-space: nowrap; }
+#archud .ah-hero .ah-inc-res .deg.s { color: #a9c6ff; }
+#archud .ah-hero .ah-inc-res .deg.cs { color: #8fe39f; }
+#archud .ah-hero .ah-inc-res .tot { color: #fff; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(14px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); white-space: nowrap; }
+#archud .ah-hero .ah-inc-res .tot > i { margin-right: 3px; color: var(--pf-gold-edge, #d8c384); font-size: 11px; }
+#archud .ah-hero .ah-inc-res .dm { margin-left: auto; color: #fff; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(22px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); }
+#archud.px9 .ah-hero .ah-inc-card .pt-odmg { display: block; padding: 0; border: 0; background: none; box-shadow: none; }
+#archud.px9 .ah-hero .ah-inc-card .pt-odmg .pt-ddapp { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+#archud.px9 .ah-hero .ah-inc-card .pt-odmg .pt-dapp { height: 32px; }
+#archud.px9 .ah-hero .ah-inc-card .pt-odmg .pt-dapp > span { font-size: 8px; letter-spacing: 0.02em; }
+/* The Party tab on the middle column; pinned heroes beside it. */
 #archud .ah-mid > .pt-ptab { position: absolute; z-index: 7; bottom: 100%; left: 12px; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px 0 6px; border: 1px solid var(--pf-gold-edge, #d8c384); border-bottom: 0; border-radius: 6px 6px 0 0; background: linear-gradient(180deg, var(--pf-red, #5e0000), var(--pf-red-dark, #3a0000)); color: #e9d7a1; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(10.5px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; }
 #archud .ah-mid > .pt-ptab:hover, #archud .ah-mid > .pt-ptab.on { color: #fff; }
 #archud .ah-mid > .pt-ptab .ah-pstack { display: inline-flex; }
@@ -2581,9 +2579,9 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-mid > .pt-ptab .ah-pimg.down img { filter: grayscale(1) brightness(0.8); }
 #archud .ah-mid > .pt-ptab > i { color: rgba(233, 215, 161, 0.7); font-size: 9px; }
 #archud .ah-mid.has-ptab > .pt-pins { left: 150px; }
-/* The Party page's cards (board Round 44 · 3, Dec 4): the page's full height, as many 116 px cards across as fit, the rest a
-   scroll away. The picture (head to waist) with the name, class and Hero Points on a dark plate and the conditions down its
-   right edge; then HP; then Sheet · Target · Pin at one fixed size, Sheet always first. Your own card has the gold border. */
+/* The Party page's cards: the page's full height, as many 116 px cards across as fit, the rest a scroll away. The
+   picture (head to waist) with the name, class and Hero Points on a dark plate and the conditions down its right edge;
+   then HP; then Sheet · Target · Pin at one fixed size, Sheet always first. Your own card has the gold border. */
 #archud .ah-cp.k-party { grid-template-rows: auto minmax(0, 1fr); }
 #archud .k-party .ah-ab, #archud .k-party .ah-ac { height: 100%; min-height: 0; }
 #archud .k-party .ah-ac { display: block; overflow: hidden; }
@@ -2618,10 +2616,8 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .pt-pcard .acts button.on { border-color: #5e0000; background: #5e0000; color: #fff; }
 #archud .ah-f2 .pt-fnote { color: #7a6a58; font: var(--arc-ti-body, normal) var(--arc-tw-body, 600) calc(12px * var(--arc-tz-body, 1))/1 var(--arc-tf-body, var(--arc-font-body)); }
 
-/* Dec 3 (first outside test: activities that carry other actions — Flurry of Blows, Sudden Charge; then Emily: "the way i
-   want action compression to show is as a conditional disclaimer - but the hud takes care of everything automatically"):
-   while an activity is in progress the turn bar's middle carries a note — its name, what it still gives, and the condition
-   on anything conditional (dimmed while the condition isn't met). Nothing to press. */
+/* While an activity is in progress the turn bar's middle carries a note — its name, what it still gives, and the
+   condition on anything conditional (dimmed while the condition isn't met). Nothing to press. */
 #archud .ah-turn .pt-turnmid { min-width: 0; flex: 0 1 auto; }
 #archud .ah-turn .pt-bundle { display: inline-flex; align-items: center; gap: 0; min-width: 0; max-width: 100%; height: 26px; padding: 0 10px 0 9px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(94, 74, 52, 0.35); background: rgba(94, 74, 52, 0.06); color: #4a3f33; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 500) calc(12px * var(--arc-tz-labels, 1)) var(--arc-tf-labels, var(--arc-font-ui, var(--arc-font-label))); white-space: nowrap; overflow: hidden; cursor: help; }
 #archud .ah-turn .pt-bundle > i { flex: none; margin-right: 7px; color: var(--pf-red, #5e0000); font-size: 11px; opacity: 0.85; }
@@ -2632,8 +2628,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-turn .pt-bundle em.off { color: #6e6152; font-weight: 500; }
 #archud .ah-turn .pt-bundle em.off small { color: #6e6152; }
 
-/* Dec 3 (Emily: "there is no way to read what something does before using it"): the picked row opens on its PF2e text,
-   set like the composer's Rules view. */
+/* The picked row opens on its PF2e text, set like the composer's Rules view. */
 #archud .cr-rules { padding: 8px 14px 10px 15px; border-bottom: 1px solid rgba(94, 74, 52, 0.12); background: rgba(94, 0, 0, 0.035); box-shadow: inset 3px 0 0 #5e0000; color: var(--ah-ink, #2c2622); font: var(--arc-ti-rules, normal) var(--arc-tw-rules, 400) calc(13px * var(--arc-tz-rules, 1))/1.45 var(--arc-tf-rules, var(--pf-body-serif, Gelasio, Georgia, serif)); cursor: text; user-select: text; }
 #archud .cr-rules[hidden] { display: none; }
 #archud .cr-rules p { max-width: 96ch; margin: 0 0 6px; }
@@ -2648,24 +2643,22 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .cr-rules h4:first-child { margin-top: 0; }
 #archud .cr-row.on { border-bottom-color: transparent; }
 
-/* Dec 3 (Emily: "if an action is a hit it automatically rolls for damage and shows panel"): after a creature's Strike the
-   picked row opens on the same result card the composer shows — the hit, the damage it rolled, the GM's apply buttons. */
+/* After a creature's Strike the picked row opens on the same result card the composer shows — the hit, the damage it
+   rolled, the GM's apply buttons. */
 #archud .cr-out { padding: 8px 14px 4px 15px; background: rgba(94, 0, 0, 0.035); box-shadow: inset 3px 0 0 #5e0000; }
 #archud .cr-out > .pt-ocard { width: 360px; max-width: 100%; }
 #archud .cr-out[hidden] { display: none; }
 
-/* ===== The panel's height limit (Emily, Dec 4: "both the GM nad player need to have heigh maximums") =====
-   One limit for the creature panel and a character's All tab: the client setting (--ah-panel-h), and never taller than the
-   window has room for above the bar and under the Party tab. Longer lists scroll inside.
-   Dec 4, 00:34 (Emily, with a screenshot of the Rapier's composer: "shrink it to whatever this"): the limit is the
-   composer's own height, 326px, unless the setting raises it. */
+/* ===== The panel's height limit ===== One limit for the creature panel and a character's All tab: the client setting
+   (--ah-panel-h), and never taller than the window has room for above the bar and under the Party tab. Longer lists
+   scroll inside. the limit is the composer's own height, 326px, unless the setting raises it. */
 #archud { --ah-panel-lo: 326px; --ah-panel-h: 326px; --ah-panel-max: min(var(--ah-panel-h), max(var(--ah-panel-lo), calc(100vh / var(--ah-scale, 1) - 150px))); }
-/* Dec 9 (Display page: "composer height minimum and maximum should be their own rows"): an opened action is the minimum's height;
-   the All tab and a creature's panel the maximum's, never under the minimum. */
+/* (Display page: "composer height minimum and maximum should be their own rows"): an opened action is the minimum's
+   height; the All tab and a creature's panel the maximum's, never under the minimum. */
 #archud .ah-mid.up.cr-tall { height: max(var(--ah-panel-lo), var(--ah-panel-max)); }
 #archud .cr-tall .ah-cp.k-creature { height: max(var(--ah-panel-lo), var(--ah-panel-max)); }
 
-/* ===== A character's All tab (board Round 40, built Dec 4): rows · rows and chips · cards · list and detail ===== */
+/* ===== A character's All tab: rows · rows and chips · cards · list and detail =====. */
 #archud .cr-row .top .ah-pg { flex: none; color: #5e0000; }
 #archud .cr-row .bon.mod { color: #1f2f5e; }
 #archud .cr-list .cr-row .rch.on i { font-size: 10px; }
@@ -2696,7 +2689,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .al-filter button b { color: #6e6152; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(10.5px * var(--arc-tz-numbers, 1))/1 var(--arc-tf-numbers, var(--arc-font-figure)); }
 #archud .al-filter button.on { border-color: #3a0a08; background: #5e0000; color: #fff; }
 #archud .al-filter button.on b { color: #e9d7a1; }
-/* Dec 9 (Emily: "2 column is not scrollable"): the list scrolls on its own, beside the detail */
+/* The list scrolls on its own, beside the detail. */
 #archud .al-list { min-height: 0; overflow-x: hidden; overflow-y: auto; }
 #archud .al-list .cr-sub { margin: 8px 0 0; padding: 0 8px 4px; }
 #archud .al-list .cr-sub:first-child { margin-top: 0; }
@@ -2759,17 +2752,17 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .cr-idx button { flex: 0 1 22px; height: auto; min-height: 15px; margin: 0; line-height: 1; }
 #archud .cr-idx hr { flex: none; width: 100%; margin: 3px 0; }
 #archud .cr-all { padding-top: 2px; }
-/* The grip on the All panel's top edge (Dec 4): drag it to make the panel taller or shorter. Slim, so it clears the pinned
+/* The grip on the All panel's top edge: drag it to make the panel taller or shorter. Slim, so it clears the pinned
    party members above the edge. */
 #archud .ah-mid > .pt-pgrip { position: absolute; z-index: 8; left: 50%; top: -7px; display: grid; place-items: center; width: 64px; height: 14px; margin: 0; padding: 0; border: 1px solid var(--pf-gold-edge, #d8c384); border-radius: 7px; transform: translateX(-50%); background: #3a0a08; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); color: #e9d7a1; font-size: 9px; line-height: 1; cursor: ns-resize; touch-action: none; }
 #archud .ah-mid > .pt-pgrip:hover, #archud .ah-mid > .pt-pgrip.hot { background: #5e0000; color: #fff; box-shadow: 0 0 0 2px rgba(216, 195, 132, 0.35), 0 2px 6px rgba(0, 0, 0, 0.45); }
 #archud .ah-mid > .pt-pgrip:focus-visible { outline: 2px solid #e9d7a1; outline-offset: 2px; }
 
 /* =====================================================================================================================
-   Out of combat: the exploration bar (board Rounds 45–52, Dec 4). The portrait in the bar's left end (name, class, Hero
-   Points, conditions, HP, and Sheet · Party · Treat Wounds · Rest in its plate), Checks · Skills · Downtime, the exploration
-   activity; each opens a menu of rolls above the bar. Bottom left, beside Foundry's hotbar, which stays.
-   ===================================================================================================================== */
+   Out of combat: the exploration bar. The portrait in the bar's left end (name, class, Hero Points, conditions, HP, and
+   Sheet · Party · Treat Wounds · Rest in its plate), Checks · Skills · Downtime, the exploration activity; each opens a
+   menu of rolls above the bar. Bottom left, beside Foundry's hotbar, which stays.
+   =====================================================================================================================. */
 body.arc-explore-active #players { display: none; }
 #archud-explore {
   --pf-red: var(--color-pf-primary, #5e0000);
@@ -2808,7 +2801,7 @@ body.arc-explore-active #players { display: none; }
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
 }
 
-/* the portrait: the Party page's card (Round 44 · 3) without its HP section, rising out of the bar */
+/* The portrait: the Party page's card without its HP section, rising out of the bar. */
 #archud-explore .ex-card { position: absolute; z-index: 2; left: 10px; bottom: 6px; width: 148px; height: 236px; overflow: hidden; border: 1px solid #c9a24a; border-radius: 6px; background: #0d0b0a; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5); }
 #archud-explore .ex-card .art { position: absolute; inset: 0; display: block; }
 #archud-explore .ex-card .pic { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
@@ -2824,14 +2817,14 @@ body.arc-explore-active #players { display: none; }
 #archud-explore .ex-card .pips { display: inline-flex; flex: none; gap: 3px; margin-bottom: 1px; }
 #archud-explore .ex-card .pips i { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(233, 215, 161, 0.55); }
 #archud-explore .ex-card .pips i.on { background: var(--pf-gold); box-shadow: inset 0 0 0 1.5px #b39a5a; }
-/* HP as the hero panel's HP row (Round 52 · 1, Emily: "make it look like the health bar from the hud with the non round edges") */
+/* HP as the hero panel's HP row. */
 #archud-explore .ex-card .hp { display: flex; flex-basis: 100%; align-items: center; gap: 7px; }
 #archud-explore .ex-card .hp > i { flex: none; width: 12px; color: var(--ah-c-health); font-size: 11px; }
 #archud-explore .ex-card .hp .bar { flex: 1; height: 7px; border-radius: 1px; background: rgba(0, 0, 0, 0.38); box-shadow: inset 0 0 0 1px rgba(216, 195, 132, 0.25); }
 #archud-explore .ex-card .hp .bar i { display: block; height: 100%; border-radius: 1px; background: var(--ah-c-health); }
 #archud-explore .ex-card .hp b { flex: none; color: #fff; font: 400 16px/1 var(--pf-serif); }
 #archud-explore .ex-card .hp b small { color: #c9c2b4; font: 400 11px/1 var(--pf-serif); }
-/* the plate's row: four 30 × 24, never stretched, Sheet first (Round 49) */
+/* The plate's row: four 30 × 24, never stretched, Sheet first. */
 #archud-explore .ex-card .row { display: flex; flex-basis: 100%; gap: 4px; }
 #archud-explore .ex-card .row button { display: grid; place-items: center; width: 30px; height: 24px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(233, 215, 161, 0.4); color: #e9d7a1; font-size: 11px; }
 #archud-explore .ex-card .row button:hover:not([disabled]) { background: rgba(255, 255, 255, 0.16); color: #fff; }
@@ -2904,9 +2897,8 @@ body.arc-explore-active #players { display: none; }
 #archud-explore .ex-li.on :is(i, strong, em) { color: #fff; }
 #archud-explore .ex-li.on span { color: #f0c9bd; }
 
-/* Dying and wounded (board Round 53 · 2; Emily, Dec 4: "I like 2 the best - switch there hero points and the recovery and show
-   wounded circles as well since that is what the character sheet does"). While dying, the hero panel's saves give way to dying
-   and wounded as the sheet's circles, Heroic Recovery, and the recovery check; the portrait greys and the cards dim. */
+/* Dying and wounded. While dying, the hero panel's saves give way to dying and wounded as the sheet's circles, Heroic
+   Recovery, and the recovery check; the portrait greys and the cards dim. */
 #archud .ah-art.down > img { filter: grayscale(1) brightness(0.72); }
 #archud .ah-cards.out { opacity: 0.38; filter: grayscale(0.85); }
 #archud .ah-turn .pt-dynote { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; color: #8a1c14; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(11px * var(--arc-tz-labels, 1))/1 var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
@@ -2937,9 +2929,8 @@ body.arc-explore-active #players { display: none; }
 #archud .ah-hero .pt-dyres.good b { color: #7fd88a; }
 #archud .ah-hero .pt-dyres.bad b { color: #ff8f80; }
 
-/* ArcHUD's one button and its settings (board Round 54; Emily, Dec 6: "#1 but in the 2nd columnn" / "A - use the 2 swords instead
-   of a custom icon also the A should be capitalised in ArcHUD"). The tool under the Tokens tools: maroon and gold with a lit pip
-   when on; the menu beside it, one list in sections. */
+/* ArcHUD's one button and its settings. The tool under the Tokens tools: maroon and gold with a lit pip when on; the
+   menu beside it, one list in sections. */
 #scene-controls button.tool.archud-power { position: relative; }
 #scene-controls button.tool.archud-power[aria-pressed="true"] { border-color: #d8c384; background: #5e0000; color: #f3dfa0; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5); }
 #scene-controls button.tool.archud-power::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #77756d; pointer-events: none; }
@@ -2974,14 +2965,14 @@ body.arc-explore-active #players { display: none; }
 #archud-config .asm-ord i { padding: 3px 5px; border: 1px solid rgba(255, 255, 255, 0.23); border-radius: 3px; color: var(--asm-gold); font: 700 10px/1 var(--asm-label); font-style: normal; cursor: grab; user-select: none; }
 
 /* =====================================================================================================================
-   Themes (board Rounds 57–59, built Dec 7): a theme's Panel can be plain paper instead of the sheet's parchment.
-   ===================================================================================================================== */
+   Themes: a theme's Panel can be plain paper instead of the sheet's parchment.
+   =====================================================================================================================. */
 #archud.ah-sheet.ah-panel-plain .ah-mid { background: linear-gradient(180deg, #f7f2e8, #ece4d3); }
 
 
 /* =====================================================================================================================
-   The settings window (board Rounds 55–59): sections down the left, one page at a time; menu A's look and rows.
-   ===================================================================================================================== */
+   The settings window: sections down the left, one page at a time; menu A's look and rows.
+   =====================================================================================================================. */
 #archud-config {
   --asm-gold: #ffffff;
   --asm-edge: rgba(255, 255, 255, 0.3);
@@ -3016,15 +3007,15 @@ body.arc-explore-active #players { display: none; }
 #archud-config .acf-page { min-height: 0; padding: 12px 20px 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: rgba(255, 255, 255, 0.3) transparent; scrollbar-width: thin; }
 #archud-config .acf-page h3 { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; padding: 0; border: 0; color: #fff; font: 700 20px/1.1 var(--asm-display); }
 #archud-config .acf-page .asm-row { min-height: 40px; }
-/* Display (board Round 62, Dec 9): Layout, Auto-Display ArcHUD and Combat rolls on one page, each group under a heading like the
-   left list's; no (i) beside the names (the description shows on the row after five seconds). */
+/* Display: Layout, Auto-Display ArcHUD and Combat rolls on one page, each group under a heading like the left list's;
+   no (i) beside the names (the description shows on the row after five seconds). */
 #archud-config .acf-page .asm-row { min-height: 35px; }
 #archud-config .acf-page .acf-sh { display: flex; align-items: center; gap: 8px; margin: 11px 0 2px; padding: 0 0 7px; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1); color: #9b9a96; font: 700 10.5px/1 var(--asm-label); letter-spacing: 0.12em; text-transform: uppercase; }
 #archud-config .acf-page h3 + .acf-sh { margin-top: 6px; }
 #archud-config .acf-page .acf-sh i { width: 14px; color: var(--asm-muted); font-size: 11px; text-align: center; }
 /* a size: type it, or pick it from its list (percent, with the pixels beside for the composer) */
-/* Hotkeys (board Round 62, Dec 9, style 1): each key in a box the size of Display's, ↺ at its end once changed; while one waits for its
-   key the box turns gold and Clear and Cancel sit to its left. A key two hotkeys share gets a note under the row. */
+/* Hotkeys: each key in a box the size of Display's, ↺ at its end once changed; while one waits for its key the box
+   turns gold and Clear and Cancel sit to its left. A key two hotkeys share gets a note under the row. */
 #archud-config .asm-kw { display: inline-flex; flex: none; align-items: center; gap: 6px; }
 #archud-config .asm-kf { display: inline-flex; align-items: center; width: 150px; height: 28px; border: 0; border-radius: 0; background: none; border-bottom: 1px solid rgba(255, 255, 255, 0.3); }
 #archud-config .asm-kf.changed { border-color: rgba(255, 255, 255, 0.55); }
@@ -3041,16 +3032,17 @@ body.arc-explore-active #players { display: none; }
 #archud-config .asm-kwarn { display: flex; align-items: center; gap: 8px; margin: -1px -10px 4px; padding: 6px 10px; border-radius: 0 0 4px 4px; background: rgba(179, 38, 30, 0.16); color: #f3c9a8; font: 400 12px/1.3 var(--asm-body); }
 #archud-config .asm-kwarn i { flex: none; color: #f0907a; font-size: 11px; }
 #archud-config .asm-kwarn b { color: #fff; font-weight: 600; }
-/* Game Master settings (board Round 62, Dec 9): a row the chosen reveal mode doesn't use is dimmed and says which mode it's for; the
-   reveal order's plain raised button ("it should just be an elevated button nothing special"); dropdowns as wide as the size boxes. */
+/* Game Master settings: a row the chosen reveal mode doesn't use is dimmed and says which mode it's for; the reveal
+   order's plain raised button ("it should just be an elevated button nothing special"); dropdowns as wide as the size
+   boxes. */
 #archud-config .asm-row.off .lb { color: var(--asm-muted); }
 #archud-config .asm-row.off .asm-sw { opacity: 0.4; }
 #archud-config .asm-for { margin-left: 10px; color: var(--asm-muted); font: italic 400 11.5px/1 var(--asm-body); }
 #archud-config .acf-page .asm-row .asm-sel { width: 150px; height: 28px; }
 #archud-config .acf-btn.asm-raise { justify-content: center; width: 150px; height: 28px; border: 1px solid rgba(255, 255, 255, 0.3); background: #2a2a2e; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6); color: #ecebe8; }
 #archud-config .acf-btn.asm-raise:hover { border-color: #fff; }
-/* The Recall Knowledge reveal order's own window (Dec 9): plain rows ("lets make it rows instead of containers"), each a number to
-   type in, the fact's name and its arrows; a row also drags. No grips, no line of instructions, no descriptions. */
+/* The Recall Knowledge reveal order's own window: plain rows ("lets make it rows instead of containers"), each a number
+   to type in, the fact's name and its arrows; a row also drags. No grips, no line of instructions, no descriptions. */
 #archud-order { --asm-gold: #ffffff; --asm-ink: #ecebe8; --asm-muted: #9b9a96; --asm-label: "Roboto Condensed", "Arial Narrow", sans-serif; --asm-body: Roboto, Signika, sans-serif; border: 1px solid rgba(255, 255, 255, 0.3); background: #161618; color: var(--asm-ink); }
 #archud-order .window-content { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #161618; color: var(--asm-ink); font: 400 13px/1.3 var(--asm-body); }
 #archud-order .aor-wrap { display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -3086,7 +3078,7 @@ body.arc-explore-active #players { display: none; }
 #archud-config .asm-clist button small { color: var(--asm-muted); font: 400 11.5px/1 var(--asm-body); }
 #archud-config .asm-clist button:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
 #archud-config .asm-clist button.on { background: rgba(255, 255, 255, 0.1); color: #fff; }
-/* All tab layout as pictures, its name at the top of its two-line row (Dec 9: "tob align all tab layout since its 2 rows") */
+/* All tab layout as pictures, its name at the top of its two-line row. */
 #archud-config .acf-page .asm-row.tall { align-items: flex-start; min-height: 72px; padding-top: 5px; padding-bottom: 5px; }
 #archud-config .acf-page .asm-row.tall > .lb { padding-top: 12px; }
 #archud-config .asm-pics { display: inline-flex; flex: none; gap: 8px; }
@@ -3111,9 +3103,10 @@ body.arc-explore-active #players { display: none; }
 #archud-config .acf-btn.del { color: #f08a7a; }
 #archud-config .acf-btn:disabled { opacity: 0.4; cursor: default; filter: none; border-color: rgba(255, 255, 255, 0.3); }
 
-/* Theme: the preview, the whole HUD drawn in the theme's colours (hovering a card shows that one). One colour at a time (Round 62,
-   Dec 9, layout B): the theme's colours come in as --k-<key> (Left side, Footer color, Trim and Text always; the rest when set) and
-   every piece is drawn with --e-<key>, which falls back the way the HUD does (Right side to Left side, a tab to Tabs …). */
+/* Theme: the preview, the whole HUD drawn in the theme's colours (hovering a card shows that one). One colour at a
+   time: the theme's colours come in as --k-<key> (Left side, Footer color, Trim and Text always; the rest when set) and
+   every piece is drawn with --e-<key>, which falls back the way the HUD does (Right side to Left side, a tab to Tabs
+   …). */
 #archud-config .acf-prev { --k-left: #5e0000; --k-foot: #171f69; --k-trim: #e9d7a1; --k-text: #f3e9d2;
   --e-left: var(--k-left); --e-right: var(--k-right, var(--k-left)); --e-turn: var(--k-turn, var(--k-left)); --e-hl: var(--k-hl, var(--k-left)); --e-end: var(--k-end, var(--k-left)); --e-card-strike: var(--k-card-strike, #7a120c); --e-card-action: var(--k-card-action, #4a4440); --e-card-reaction: var(--k-card-reaction, #002664); --e-card-spell: var(--k-card-spell, #3c005e); --e-card-skill: var(--k-card-skill, #2f6a4c); --e-card-item: var(--k-card-item, #786452); --e-foot: var(--k-foot); --e-act: var(--k-act, var(--k-trim)); --e-rx: var(--k-rx, var(--k-trim)); --e-move: var(--k-move, color-mix(in srgb, var(--k-foot) 62%, #000)); --e-tabon: var(--k-tabon, var(--k-left)); --e-favon: var(--k-tab-favorites, var(--k-tabon, var(--k-left))); --e-tab-all: var(--k-tab-all, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-favorites: var(--k-tab-favorites, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-saved: var(--k-tab-saved, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-basic: var(--k-tab-basic, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-strikes: var(--k-tab-strikes, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-spells: var(--k-tab-spells, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-feats: var(--k-tab-feats, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-skills: var(--k-tab-skills, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-proficiencies: var(--k-tab-proficiencies, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-items: var(--k-tab-items, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-tab-macros: var(--k-tab-macros, var(--k-tabs, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-btn-held: var(--k-btn-held, var(--k-btn, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-btn-plan: var(--k-btn-plan, var(--k-btn, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-btn-history: var(--k-btn-history, var(--k-btn, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-btn-target: var(--k-btn-target, var(--k-btn, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-btn-chat: var(--k-btn-chat, var(--k-btn, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-btn-recall: var(--k-btn-recall, var(--k-btn, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-btn-scan: var(--k-btn-scan, var(--k-btn, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-btn-minimize: var(--k-btn-minimize, var(--k-btn, color-mix(in srgb, var(--k-foot) 62%, #000))); --e-trim: var(--k-trim); --e-frame: var(--k-frame, #efe4c8); --e-labels: var(--k-labels, var(--k-trim)); --e-text: var(--k-text); --e-ftext: var(--k-ftext, #fffaf0); --e-names: var(--k-names, #fffaf0);
   position: relative; flex: none; height: 149px; margin: 0 0 10px; overflow: hidden; border: 1px solid rgba(233, 215, 161, 0.3); border-radius: 6px; background: radial-gradient(ellipse at 50% 20%, #4a3f36 0%, #231c17 45%, #0f0c0a 80%); }
@@ -3196,8 +3189,8 @@ body.arc-explore-active #players { display: none; }
 #archud-config .acf-prev.dark .md .bar b, #archud-config .acf-prev.dark .md em { color: #eee3d1; }
 #archud-config .acf-prev.dark .md .bar i { border-color: #4a3a2a; background: #2e2a33; }
 #archud-config .acf-prev.dark .md .cds i { border-color: #4a3a2a; background: linear-gradient(180deg, var(--kc) 0 7px, #2e2a33 7px 28px, #3a3640 28px); }
-/* The preview stays at the top while the themes scroll under it, and a hovered theme shows in it with no border round it (Dec 10:
-   "I don like the border around the preview when hoving another theme - I want the preview to scroll with the window"). */
+/* The preview stays at the top while the themes scroll under it, and a hovered theme shows in it with no border round
+   it. */
 #archud-config .acf-page.theme:not(.editing) > .acf-prev { position: sticky; top: -12px; z-index: 5; box-shadow: 0 0 0 12px #161618; }
 
 /* the tools, the rows that fold, the cards */
@@ -3208,7 +3201,7 @@ body.arc-explore-active #players { display: none; }
 #archud-config .acf-search input:focus { outline: none; }
 #archud-config .acf-found { margin: 10px 0 2px; color: var(--asm-muted); font: 700 10.5px/1 var(--asm-label); letter-spacing: 0.1em; text-transform: uppercase; }
 #archud-config .acf-none { margin: 14px 0; color: var(--asm-muted); }
-/* The breaks (board Round 62, Dec 9, order 3): Custom, ArcVeil Themes, Class Themes, each an Eczar heading with its count and a rule. */
+/* The breaks: Custom, ArcVeil Themes, Class Themes, each an Eczar heading with its count and a rule. */
 #archud-config .acf-break + .acf-break { margin-top: 6px; }
 #archud-config .acf-bh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 10px; padding: 0 0 6px; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font: 600 16px/1.1 var(--asm-display); }
 #archud-config .acf-bh em { color: var(--asm-muted); font: 500 11px/1 var(--asm-body); font-style: normal; }
@@ -3235,8 +3228,8 @@ body.arc-explore-active #players { display: none; }
 #archud-config .acf-cmenu button { padding: 7px 9px; border: 0; border-radius: 0; background: none; color: var(--asm-ink); font: 500 12.5px/1 var(--asm-body); text-align: left; justify-content: flex-start; width: 100%; height: auto; min-height: 0; margin: 0; box-shadow: none; }
 #archud-config .acf-cmenu button:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
 #archud-config .acf-cmenu button.del { color: #f08a7a; }
-/* The ⋯ menu hangs from its ⋯ (Dec 10: "the pop up should be a part of the ..."): the open ⋯ takes the menu's colours and edge, and
-   the menu opens flush under it, right edges lined up. */
+/* The ⋯ menu hangs from its ⋯: the open ⋯ takes the menu's colours and edge, and the menu opens flush under it, right
+   edges lined up. */
 #archud-config .acf-card .acf-cmenu { top: 24px; right: 3px; }
 #archud-config .acf-card .dots[aria-expanded="true"] { top: 3px; right: 3px; z-index: 6; width: 24px; height: 22px; border: 1px solid rgba(255, 255, 255, 0.3); border-bottom: 0; border-radius: 0; background: #1e1e21; color: #fff; opacity: 1; }
 #archud-config .acf-edhead .acf-more[aria-expanded="true"] { position: relative; z-index: 6; border-color: rgba(255, 255, 255, 0.3); border-bottom-color: #1e1e21; border-radius: 0; background: #1e1e21; }
@@ -3245,18 +3238,18 @@ body.arc-explore-active #players { display: none; }
 #archud-config .acf-edhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 #archud-config .acf-back { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: none; color: #ecebe8; font: 500 13px/1 var(--asm-body); text-decoration: none; white-space: nowrap; height: 28px; border-radius: 0; }
 #archud-config .acf-name { width: 220px; height: 32px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.29); border-radius: 4px; background: #1e1e21; color: #fff; font: 700 15px/1 var(--asm-display); }
-/* The editor (board Round 62, Dec 9, layout B): the categories down the left, the picked category's colours beside them. The
-   preview stays at the top; only the colours scroll. */
+/* The editor: the categories down the left, the picked category's colours beside them. The preview stays at the top;
+   only the colours scroll. */
 #archud-config .acf-page.theme.editing { display: flex; flex-direction: column; overflow: hidden; }
 #archud-config .acf-edhead { position: relative; }
 #archud-config .acf-more { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.23); border-radius: 4px; background: none; color: var(--asm-gold); }
 #archud-config .acf-more:hover, #archud-config .acf-more[aria-expanded="true"] { border-color: var(--asm-gold); color: #fff; }
 #archud-config .acf-edhead .acf-cmenu { top: calc(100% - 1px); right: 0; }
 #archud-config .acf-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #ffffff; }
-/* D (Dec 9): the categories are the theme's colours (each with its swatch), every row on the same four columns, arrow · icon · name ·
-   control ("all the color boxes the same size and all the icons start at a specific X value … clean columns"), tightened ("lets
-   tighten up the left side … reduce the padding on each major row"). Rows inside an open row keep their columns: a guide line in the
-   arrow column and the tinted band show what they belong to. */
+/* The categories are the theme's colours (each with its swatch), every row on the same four columns, arrow · icon ·
+   name · control ("all the color boxes the same size and all the icons start at a specific X value … clean columns"),
+   tightened ("lets tighten up the left side … reduce the padding on each major row"). Rows inside an open row keep
+   their columns: a guide line in the arrow column and the tinted band show what they belong to. */
 #archud-config .acf-edb { display: grid; flex: 1; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; min-height: 0; padding-top: 4px; }
 #archud-config .acf-cats { display: flex; flex-direction: column; gap: 2px; min-height: 0; padding-right: 10px; border-right: 1px solid rgba(255, 255, 255, 0.09); }
 #archud-config .acf-cats > button { display: flex; flex: none; align-items: center; gap: 9px; width: 100%; height: 34px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: var(--asm-muted); text-align: left; }
@@ -3317,7 +3310,8 @@ body.arc-explore-active #players { display: none; }
 #archud-config .acf-cpop .ft { justify-content: space-between; }
 #archud-config .acf-cpop .hex { width: 86px; height: 26px; padding: 0 7px; border: 1px solid rgba(255, 255, 255, 0.29); border-radius: 3px; background: #1e1e21; color: #fff; font: 12px/1 ui-monospace, monospace; text-transform: uppercase; }
 #archud-config .acf-cpop .fol { color: var(--asm-muted); font: 400 12px/1.2 var(--asm-body); text-align: right; }
-/* The colour box, right of the hex: it opens ArcHUD's colour picker under it, which holds Use the default for Trim and Text (Dec 9). */
+/* The colour box, right of the hex: it opens ArcHUD's colour picker under it, which holds Use the default for Trim and
+   Text. */
 #archud-config .acf-cpop { position: absolute; right: 8px; top: calc(100% - 3px); z-index: 30; display: grid; gap: 9px; width: 236px; padding: 10px; border: 1px solid rgba(255, 255, 255, 0.29); border-radius: 6px; background: #1e1e21; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6); }
 #archud-config .acf-cpop.up { top: auto; bottom: calc(100% - 3px); }
 #archud-config .acf-cpop .sv { position: relative; height: 128px; border-radius: 3px; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, rgba(255, 255, 255, 0)); cursor: crosshair; touch-action: none; }
@@ -3384,10 +3378,10 @@ body.arc-explore-active #players { display: none; }
 #archud-config .acf-prev[data-focus~="display"] :is(.pt, .tp) .nm { outline: 1px solid #f3e9d2; }
 
 /* =====================================================================================================================
-   Dark panel (Dec 7, Emily: the dark mode had "noticable immediate issues"). Dark is now a theme on the sheet's styles: charcoal
-   sidebars and strip, muted gold trim, and this dark middle. Any theme of your own can pick Panel: Dark too. Inside the middle,
-   labels turn gold and the red accent (solid buttons, bands) is lightened so it reads on dark.
-   ===================================================================================================================== */
+   Dark panel. Dark is now a theme on the sheet's styles: charcoal sidebars and strip, muted gold trim, and this dark
+   middle. Any theme of your own can pick Panel: Dark too. Inside the middle, labels turn gold and the red accent (solid
+   buttons, bands) is lightened so it reads on dark.
+   =====================================================================================================================. */
 #archud.ah-sheet { --ah-main: var(--pf-red); --ah-strip: var(--pf-blue); }
 #archud.ah-sheet.ah-panel-dark .ah-mid {
   --pf-red: color-mix(in srgb, var(--ah-main) 55%, #c8412e);
@@ -3430,11 +3424,11 @@ body.arc-explore-active #players { display: none; }
   --ah-blue-text: color-mix(in srgb, var(--ah-strip) 25%, #a9bcf0);
 }
 /* =====================================================================================================================
-   One colour at a time (board Round 62, Dec 9, layout B): your own themes set each colour on its own. applyTheme puts a class on
-   the HUD for each colour that's set (arc-e-<key>) and its value in --arc-<key>; a colour that isn't set changes nothing here, so it
-   follows what it always did (Right side the sidebars' Main, the tabs the strip's dark shade …). Whole areas are re-coloured by
+   One colour at a time: your own themes set each colour on its own. applyTheme puts a class on the HUD for each colour
+   that's set (arc-e-<key>) and its value in --arc-<key>; a colour that isn't set changes nothing here, so it follows
+   what it always did (Right side the sidebars' Main, the tabs the strip's dark shade …). Whole areas are re-coloured by
    giving them their own copy of the variables the sheet's rules already read; single pieces get the property itself.
-   ===================================================================================================================== */
+   =====================================================================================================================. */
 /* Sides */
 #archud.ah-sheet.ah-tinted.arc-e-right.arc-e-right .ah-tgt { --pf-red: var(--arc-right); --pf-red-dark: color-mix(in srgb, var(--arc-right) 46%, #000); --pf-red-light: color-mix(in srgb, var(--arc-right) 78%, #ff6a50); --pf-side-top: color-mix(in srgb, var(--arc-right) 86%, #ffffff 6%); --pf-side-mid: color-mix(in srgb, var(--arc-right) 78%, #000); }
 #archud.ah-sheet.ah-tinted.arc-e-turn.arc-e-turn .ah-phandle { --pf-red: var(--arc-turn); --pf-side-mid: color-mix(in srgb, var(--arc-turn) 78%, #000); }
@@ -3499,10 +3493,10 @@ body.arc-explore-active #players { display: none; }
 #archud.ah-sheet.ah-tinted.arc-e-ftext.arc-e-ftext .ah-rail :is(.ah-rtabs button, .ah-zone.r .ah-btn.tb, .ah-tools button) { color: var(--arc-ftext); }
 #archud.ah-sheet.ah-tinted.arc-e-names.arc-e-names .ah-plate { --ah-bright: var(--arc-names); }
 /* ===== end of one colour at a time ===== */
-/* the dark page: a card's small MAP label (Third+) a lighter gold, to read on the card's colour (Dec 10 readability check) */
+/* The dark page: a card's small MAP label (Third+) a lighter gold, to read on the card's colour. */
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark.ah-panel-dark.ah-panel-dark .ah-mid .ah-cbonus em { color: color-mix(in srgb, var(--pf-gold) 70%, #fff); }
 
-/* ===== dark panel: generated by port/gen_dark.py — don't edit by hand ===== */
+/* ===== dark panel (generated) ===== */
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid :where(button:focus-visible, input:focus-visible) { outline: 1px solid var(--ah-accent-soft); }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-col { background: linear-gradient(180deg, rgba(34, 21, 15, 0.97), rgba(21, 13, 9, 0.97) 70%); }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-col::before { background: var(--ah-edge-2); }

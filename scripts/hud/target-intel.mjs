@@ -184,8 +184,9 @@ export function getTargetIntelPresentation(token, { viewerActor = null, user = g
 
   const hp = hitPoints(actor);
   const band = qualitativeHealth(hp);
-  // Health indication (Dec 9): Always hidden, Always approximate (the band, even once Hit Points is revealed), Reveal with intel (the
-  // band until Hit Points is revealed, then exact), Always visible. The GM, allies and Always shown see it exact.
+  // Health indication: Always hidden, Always approximate (the band, even once Hit Points is revealed), Reveal with
+  // intel (the band until Hit Points is revealed, then exact), Always visible. The GM, allies and Always shown see it
+  // exact.
   const indication = healthIndication();
   const exact = everything || indication === HEALTH_INDICATION.VISIBLE || (indication === HEALTH_INDICATION.INTEL && facts.has("hp"));
   const showBand = !exact && (indication === HEALTH_INDICATION.APPROXIMATE || indication === HEALTH_INDICATION.INTEL);

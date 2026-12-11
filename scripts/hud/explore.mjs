@@ -1,17 +1,8 @@
 /**
- * Out of combat: the exploration bar (design board Rounds 45–52, Dec 4).
- *
- * Emily: "creating a minimize version that does runs when combat is not active?" → Round 47 ("It should be the full card in
- * the location of 3 - something Argon does well is access to the sub menu/sheets the player needs. like the party sheet -
- * treat wounds - and rest for the night", then "jsut the portrait image not the health bar") → Round 48 · 8 (the buttons in
- * the name plate) → Round 50 ("I am trying to do it so they can do most of their rolls while in the minimized mode") →
- * Round 51 · 2 ("I like 2 more"; "It shouldnt be in combat - out of combat is fine") → Round 52 · 1 ("version 1 is good jsut
- * make it look like the health bar from the hud with the non round edges").
- *
- * A small bar at the screen's bottom left while no combat is running: the character's portrait (name, class, Hero Points,
- * conditions, HP, and Sheet · Party · Treat Wounds · Rest in its plate), then Checks, Skills and Downtime, each a menu of
- * rolls, and the exploration activity, whose menu also holds the exploration checks. Foundry's hotbar stays.
- * Rolls go through PF2e as from the sheet.
+ * Out of combat: the exploration bar. A small bar at the screen's bottom left while no combat is running: the
+ * character's portrait (name, class, Hero Points, conditions, HP, and Sheet · Party · Treat Wounds · Rest in its
+ * plate), then Checks, Skills and Downtime, each a menu of rolls, and the exploration activity, whose menu also holds
+ * the exploration checks. Foundry's hotbar stays. Rolls go through PF2e as from the sheet.
  */
 import { MODULE_ID, number, setting } from "./constants.mjs";
 import { combatantForActor } from "./economy.mjs";
@@ -47,9 +38,8 @@ export const ACTIVITY_LOOK = Object.freeze({
 });
 
 /**
- * The nine Player Core activities in PF2e's Actions compendium (pf2e.actionspf2e). Dec 4, 20:41 (Emily's screenshot: the
- * activity list read "None on the sheet"): a sheet without them still lists them; picking one adds it to the sheet first,
- * as dragging it from the compendium would, then makes it the activity.
+ * The nine Player Core activities in PF2e's Actions compendium (pf2e.actionspf2e). a sheet without them still lists
+ * them; picking one adds it to the sheet first, as dragging it from the compendium would, then makes it the activity.
  */
 export const STANDARD_ACTIVITIES = Object.freeze({
   "avoid-notice": "IE2nThCmoyhQA0Jn", defend: "cYtYKa1gDEl7y2N0", "detect-magic": "Yb0C1uLzeHrVLl7a", "follow-the-expert": "tfa4Sh7wcxCEqL29",

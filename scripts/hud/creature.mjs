@@ -1,16 +1,13 @@
 /**
- * The GM's creature panel (design board rounds 20–33): the rail's first tab is "All" instead of Favorites for a creature,
- * and the middle column opens to a panel with the creature's name and traits on top, a category index on the left
- * (All · Strikes · Actions · Reactions · Passives · Active Conditions | Intel · Notes | Stats · Defenses · Inventory),
- * a list on the right and a footer with the turn (Actions remaining · Attack · MAP · Conditions) and one split button.
- *
- * Rows are picks, not buttons: pick a row, then roll it from the footer (Round 26, "select then roll"). Nothing picked,
- * and the button suggests the Strike that should do the most damage against the target (Round 32).
- *
- * Recharges (Round 32, "how is the hud supposed to know something is rechargeable if the only thing is text?"): PF2e's
- * bestiaries write "can't use X again for 1d4 rounds" as a tagged inline roll, [[/gmr 1d4 #Recharge Poison Breath]]
- * (Monster Core: 95 of 96 such abilities). The roll's chat message names the ability; the HUD stores the round it's
- * back in an actor flag and counts down. Limited uses ("1/day") are PF2e's own data (system.frequency).
+ * The GM's creature panel: the rail's first tab is "All" instead of Favorites for a creature, and the middle column
+ * opens to a panel with the creature's name and traits on top, a category index on the left (All · Strikes · Actions ·
+ * Reactions · Passives · Active Conditions | Intel · Notes | Stats · Defenses · Inventory), a list on the right and a
+ * footer with the turn (Actions remaining · Attack · MAP · Conditions) and one split button. Rows are picks, not
+ * buttons: pick a row, then roll it from the footer. Nothing picked, and the button suggests the Strike that should do
+ * the most damage against the target. Recharges: PF2e's bestiaries write "can't use X again for 1d4 rounds" as a tagged
+ * inline roll, [[/gmr 1d4 #Recharge Poison Breath]] (Monster Core: 95 of 96 such abilities). The roll's chat message
+ * names the ability; the HUD stores the round it's back in an actor flag and counts down. Limited uses ("1/day") are
+ * PF2e's own data (system.frequency).
  */
 import { MODULE_ID, SAVE_KEYS, number } from "./constants.mjs";
 import { mapIndex } from "./economy.mjs";
@@ -49,7 +46,7 @@ export const isCreature = actor => actor?.type === "npc";
 
 /* ---------- text ---------- */
 
-/** PF2e description HTML as plain words; inline rolls and links keep their label. */
+/** Description HTML as plain words; inline rolls and links keep their label. */
 export function plainText(html) {
   return String(html ?? "")
     .replace(/\[\[[^\]]*\]\]\{([^}]*)\}/g, "$1")
@@ -472,9 +469,8 @@ function headerOf(actor) {
 }
 
 /**
- * Dec 4 (Emily: "if the player is out of actions it switched from faded strike/use to end turn"): on your own turn with no
- * actions left, the footer's button ends the turn instead of standing there faded. A pick that can still be used (a free
- * action, a reaction, an activity's held Strike) keeps its own button.
+ * On your own turn with no actions left, the footer's button ends the turn instead of standing there faded. A pick that
+ * can still be used (a free action, a reaction, an activity's held Strike) keeps its own button.
  */
 export function endTurnButton(hud, go) {
   if (!hud.turn?.canEnd || !hud.economy || hud.economy.actions.left !== 0) return null;

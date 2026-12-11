@@ -1,10 +1,9 @@
 /**
- * The party in the middle and the turn order on the tab over the stats (design board rounds 36–37, Dec 2–3).
- *
- * Emily: "Lets have the party in the middle composer area and have the initiative and MAP penalty where party currently is"
- * → "I like the #3 with the composer opening for the party list things should still be pinnable as it is now".
- * The Party button in the turn bar opens a composer with one card per party member, in turn order; the tab over the
- * stats shows this creature's initiative, its place in the order and the Multiple Attack Penalty.
+ * The party in the middle and the turn order on the tab over the stats. "Lets have the party in the middle composer
+ * area and have the initiative and MAP penalty where party currently is" → "I like the #3 with the composer opening for
+ * the party list things should still be pinnable as it is now". The Party button in the turn bar opens a composer with
+ * one card per party member, in turn order; the tab over the stats shows this creature's initiative, its place in the
+ * order and the Multiple Attack Penalty.
  */
 import { number } from "./constants.mjs";
 import { combatantForActor, isActiveCombatant, mapIndex } from "./economy.mjs";
@@ -25,10 +24,7 @@ export function conditionLine(html) {
   return sentence.length > 160 ? `${sentence.slice(0, 159).trimEnd()}…` : sentence;
 }
 
-/**
- * A member's conditions as PF2e's icons (board Round 44 · 3, Emily: "with the icons for conditions"), each with its value and
- * what it does in the tooltip.
- */
+/** A member's conditions as PF2e's icons, each with its value and what it does in the tooltip. */
 export function memberConditions(member) {
   return activeConditions(member).map(condition => {
     const label = condition.value ? `${condition.name} ${condition.value}` : condition.name;

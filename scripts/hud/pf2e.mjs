@@ -98,7 +98,7 @@ export function activeConditions(actor) {
     .filter(condition => condition && condition.active !== false)
     .map(condition => {
       const value = condition.value ?? null;
-      // PF2e names a valued condition with its value already ("Stunned 1"); keep the bare name so callers add it once.
+      // Names a valued condition with its value already ("Stunned 1"); keep the bare name so callers add it once.
       const name = String(condition._source?.name ?? condition.name ?? "").replace(value === null ? /$^/ : new RegExp(`\\s+${value}$`), "");
       return { id: condition.id, slug: condition.slug, name, img: condition.img, value };
     });

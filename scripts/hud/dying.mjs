@@ -1,14 +1,10 @@
 /**
- * Dying and wounded in combat (design board Round 53 · 2; Emily, Dec 4: "something needed in combat state is dying/wounded
- * checks", then "I like 2 the best - switch there hero points and the recovery and show wounded circles as well since that is
- * what the character sheet does").
- *
- * While dying, the hero panel shows dying and wounded as the sheet does (dying's last circle is death; wounded filled to its
- * value, open to its maximum), Heroic Recovery first and the recovery check after it. PF2e rolls the check
- * (actor.rollRecovery, a flat check against DC 10 + dying) but leaves dying as it was; the HUD sets it from the result:
- * critical success −2, success −1, failure +1, critical failure +2. Losing dying this way raises wounded by 1.
- * Heroic Recovery (Player Core): at the start of your turn or when dying would increase, spend all your Hero Points (at
- * least 1) to lose dying and stabilize at 0 HP; wounded doesn't go up.
+ * Dying and wounded in combat. While dying, the hero panel shows dying and wounded as the sheet does (dying's last
+ * circle is death; wounded filled to its value, open to its maximum), Heroic Recovery first and the recovery check
+ * after it. rolls the check (actor.rollRecovery, a flat check against DC 10 + dying) but leaves dying as it was; the
+ * HUD sets it from the result: critical success −2, success −1, failure +1, critical failure +2. Losing dying this way
+ * raises wounded by 1. Heroic Recovery (Player Core): at the start of your turn or when dying would increase, spend all
+ * your Hero Points (at least 1) to lose dying and stabilize at 0 HP; wounded doesn't go up.
  */
 import { MODULE_ID, number, setting } from "./constants.mjs";
 import { attributesOf, heroPoints, hitPoints } from "./pf2e.mjs";
@@ -121,13 +117,14 @@ export function dyingContext(actor, { recovery = null, turn = null } = {}) {
   };
 }
 
-/* ---------- applied by itself (Emily, Dec 4, 21:13: "the dying state needs to be applied automatically with the pf2e rules") ----------
- * PF2e leaves all of this to the table. Player Core, Knocked Out and Dying:
- *  - reduced to 0 HP: unconscious, and dying 1 (2 if by a critical hit or your own critical failure), plus your wounded value;
- *    nonlethal damage knocks you out without dying; death effects and massive damage kill outright (PF2e's own message);
- *  - damage while dying raises it by 1 (2 on a critical);
- *  - healed to 1 HP or more: dying and unconscious end, and losing dying raises wounded by 1.
- * The client that changed the HP applies it (it has the rights to); the GM can turn it off (world setting autoDying). */
+/*
+ * --------- applied by itself ---------- PF2e leaves all of this to the table. Player Core, Knocked Out and Dying: -
+ * reduced to 0 HP: unconscious, and dying 1 (2 if by a critical hit or your own critical failure), plus your wounded
+ * value; nonlethal damage knocks you out without dying; death effects and massive damage kill outright (PF2e's own
+ * message); - damage while dying raises it by 1 (2 on a critical); - healed to 1 HP or more: dying and unconscious end,
+ * and losing dying raises wounded by 1. The client that changed the HP applies it (it has the rights to); the GM can
+ * turn it off (world setting autoDying).
+ */
 
 const pending = new Map();   // actor uuid → what the damage being applied was (from the applyDamage wrapper)
 const automatic = () => Boolean(setting("autoDying", true));
@@ -211,7 +208,7 @@ function onPreUpdate(actor, changes, options, userId) {
   if (userId !== globalThis.game?.user?.id || !dyingRules(actor)) return;
   if (globalThis.foundry?.utils?.getProperty?.(changes, "system.attributes.hp.value") === undefined && changes?.system?.attributes?.hp?.value === undefined) return;
   options.archudHp = hitPoints(actor).value;
-  // Foundry sends these options to every window; the same user's other windows leave it to this one (Dec 10 testing).
+  // Foundry sends these options to every window; the same user's other windows leave it to this one.
   options.archudWindow = WINDOW_ID;
 }
 

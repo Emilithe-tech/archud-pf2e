@@ -1,16 +1,13 @@
 /**
- * A character's All tab (design board Round 40; Emily, Dec 4: "implement all 4 make it a toggle in the module settings for
- * the player"): everything the character can do in one place — its Strikes, its own actions and reactions, PF2e's basic
- * and skill actions, its spells and items. Four layouts, picked per player in the module settings:
- *
- *  rows    the GM's creature panel for a character: categories on the left, one row each, the picked row opens on its text
- *  chips   rows for what is the character's own; PF2e's basic and skill actions as chips, one line per skill
- *  cards   the cards of the other tabs in one scroll, a heading per kind
- *  detail  a compact list on the left, what the picked one does on the right
- *
- * rows, chips and detail are picks: pick one, read it, then the footer's button uses it. A Strike rolls at the turn's
- * MAP and its damage follows a hit; an action with nothing to choose is used straight away and shows its check's result;
- * anything with a choice to make (Recall Knowledge's skill, a spell's rank, a weapon not in hand) opens as its card does.
+ * A character's All tab: everything the character can do in one place — its Strikes, its own actions and reactions,
+ * PF2e's basic and skill actions, its spells and items. Four layouts, picked per player in the module settings: rows
+ * the GM's creature panel for a character: categories on the left, one row each, the picked row opens on its text chips
+ * rows for what is the character's own; PF2e's basic and skill actions as chips, one line per skill cards the cards of
+ * the other tabs in one scroll, a heading per kind detail a compact list on the left, what the picked one does on the
+ * right rows, chips and detail are picks: pick one, read it, then the footer's button uses it. A Strike rolls at the
+ * turn's MAP and its damage follows a hit; an action with nothing to choose is used straight away and shows its check's
+ * result; anything with a choice to make (Recall Knowledge's skill, a spell's rank, a weapon not in hand) opens as its
+ * card does.
  */
 import { number, setting } from "./constants.mjs";
 import { ALL_CATS, allCatOf } from "./catalog.mjs";
@@ -53,7 +50,7 @@ const MAP_STEPS = [0, -5, -10];
 
 const typeLabel = type => type ? L(globalThis.CONFIG?.PF2E?.damageTypes?.[type] ?? type) || type : "";
 
-/** PF2e writes a Strike's variants as "+9", "+4 (MAP -5)": the bonus at this attack, and its penalty. */
+/** Writes a Strike's variants as "+9", "+4 (MAP -5)": the bonus at this attack, and its penalty. */
 export function strikeNumbers(strike, economy) {
   const index = Math.min(mapIndex(economy), Math.max(0, (strike?.variants?.length ?? 1) - 1));
   const variant = strike?.variants?.[index];

@@ -1,7 +1,7 @@
 /**
- * The Action HUD (ported from Veilrunner's features/action-hud): the creature on the left, what it can do in the
- * middle, its target on the right, and a rail with the turn's economy, the action tabs and shortcuts. Shown during
- * combat for the creature the user is acting as. The rules underneath are PF2e's.
+ * The Action HUD: the creature on the left, what it can do in the middle, its target on the right, and a rail with the
+ * turn's economy, the action tabs and shortcuts. Shown during combat for the creature the user is acting as. The rules
+ * underneath are PF2e's.
  */
 import { MODULE_ID, setting } from "./constants.mjs";
 import { asHud } from "./sheet-sync.mjs";
@@ -14,6 +14,8 @@ import { composerEvent, executeHudAction, findHudAction, findStrike, spendHudAct
 import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, mustRollDamage, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
 import { getTargetIntelPresentation, isAlly } from "./target-intel.mjs";
 import { dropHeldAction, fireHeldAction, holdHudAction } from "./held.mjs";
+import { applyRoll, ownsTarget, requestApply } from "./damage-relay.mjs";
+import { applyIncoming, dismissIncoming, incomingView } from "./incoming.mjs";
 import { applyRecovery, dyingState, heroicRecovery, recoveryOutcome, recoveryRecord } from "./dying.mjs";
 import { heroPoints } from "./pf2e.mjs";
 import { gentleTextWheel } from "./wheel.mjs";
@@ -38,7 +40,7 @@ import { createHistoryMacro, moveStep, saveMacroSteps, stepOf } from "./macro.mj
 import { getHudUndoHistory, recordHudMovement, undoHudActionsThrough, undoLastHudAction } from "./undo.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
-// The All panel's height is dragged in 10px steps, between the composer's minimum and the window's room (Display page, Dec 9).
+// The All panel's height is dragged in 10px steps, between the composer's minimum and the window's room.
 const PANEL_STEP = 10;
 const TEMPLATE = part => `modules/${MODULE_ID}/templates/action-hud/${part}.hbs`;
 export const PARTIALS = ["gauges", "cost", "card", "composer", "glyphs", "art", "chat", "rail-tab", "intel", "creature", "outcome", "cr-rowtext", "macro-step"].map(name => TEMPLATE(`partials/${name}`));
@@ -172,7 +174,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "archud",
     tag: "section",
-    // The design board's layers (rounds 1–12), all on: styles/action-hud.css scopes each round's rules to its class.
+    // Styles/action-hud.css scopes each round's rules to its class.
     classes: ["archud", "arc-hud", "arc-pf2e", "themed", "theme-dark", "px-vh", "px-nt", "px2", "px3", "px4", "px5", "px6", "px7", "px8", "px9", "px10", "px11", "px12"],
     window: { frame: false, positioned: false },
     actions: {
@@ -190,10 +192,13 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       page: ArcHud.#onPage,
       useCard: ArcHud.#onUseCard,
       applyDamage: ArcHud.#onApplyDamage,
+      openIncoming: ArcHud.#onOpenIncoming,
+      closeIncoming: ArcHud.#onCloseIncoming,
+      applyIncoming: ArcHud.#onApplyIncoming,
+      toggleIncomingBlock: ArcHud.#onToggleIncomingBlock,
       back: ArcHud.#onBack,
       setView: ArcHud.#onSetView,
       toggleRules: ArcHud.#onToggleRules,
-      toggleShieldBlock: ArcHud.#onToggleShieldBlock,
       heroReroll: ArcHud.#onHeroReroll,
       toggleChip: ArcHud.#onToggleChip,
       weaponAct: ArcHud.#onWeaponAct,
@@ -289,7 +294,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static PARTS = {
     hero: { template: TEMPLATE("hero"), templates: PARTIALS },
-    // A long macro keeps its place across re-renders (Dec 7: "test that it can have multiple actions and scrolling works properly").
+    // A long macro keeps its place across re-renders.
     main: { template: TEMPLATE("main"), templates: PARTIALS, scrollable: ['[data-mc-scroll="view"]', '[data-mc-scroll="table"]', '[data-mc-scroll="list"]', '[data-mc-scroll="pick"]'] },
     target: { template: TEMPLATE("target"), templates: PARTIALS },
     rail: { template: TEMPLATE("rail"), templates: PARTIALS }
@@ -299,7 +304,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   state = { mid: "cards", tab: "favorites", timing: "all", searchOpen: false, query: "", page: 0, partyOpen: false, chip: "", composer: blankComposer(), targetTokens: null, focusTokenId: null, requestedSave: null,
     rtab: "target", unread: 0, chatOpenId: "", chatDraft: "", scale: 1, initiativeKind: "", initiativeKindsOpen: false, spellRank: "all",
-    cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null };
+    cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null, incomingOpen: false, incomingId: "", incomingBlock: false };
 
   #rollPrompted = "";
   #recovering = false;
@@ -307,6 +312,9 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   #revealFor = "";
   #context = null;
   #motion = new Set();
+  #applying = new Set(); // token ids whose damage is being applied (a player's waits for the GM)
+  #incomingHidden = new Set(); // hits applied from this window whose entry hasn't cleared yet
+  #incomingShown = ""; // the hit whose flag is on screen, so a new one slides out and a redraw doesn't
 
   #play(...kinds) {
     for (const kind of kinds) this.#motion.add(kind);
@@ -355,11 +363,11 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       if (!composer) this.state.mid = "cards";
     }
     if (this.state.mid === "cards" && !hud.cards) hud = buildHudContext(this.actor, view, { spellData });
-    // The GM's creature panel (board rounds 20–33): a creature's All tab, instead of the card grid.
+    // The GM's creature panel: a creature's All tab, instead of the card grid.
     const onAll = !composer && this.state.mid === "cards" && this.state.tab === "all";
     let creature = onAll && isCreature(this.actor) ? creatureContext(this.actor, { ...this.state, query: this.state.crQuery }, hud) : null;
-    // A character's All tab (board Round 40): the same panel for a character, in the layout this player picked; the
-    // cards layout keeps the card grid instead.
+    // A character's All tab: the same panel for a character, in the layout this player picked; the cards layout keeps
+    // the card grid instead.
     let allCards = null;
     if (onAll && !isCreature(this.actor)) {
       const layout = allLayout();
@@ -388,9 +396,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.state.focusTokenId || composer?.out?.cards?.length) hud.targetView = { ...hud.targetView, multiple: false };
     hud.targetBack = !hud.targetList && this.state.focusTokenId && (hud.tokens?.length ?? 0) > 1 && !composer?.out?.cards?.length && this.state.rtab !== "chat"
       ? game.i18n.format("ARCHUD.ActionHud.PF2e.TargetsCount", { count: hud.tokens.length }) : "";
-    this.#context = { ...hud, composer, creature, allCards };
+    const incoming = this.#incomingContext(options);
+    this.#context = { ...hud, composer, creature, allCards, incoming };
     return {
-      ...context, ...hud, composer, creature, allCards, state: this.state, chip: this.state.chip,
+      ...context, ...hud, composer, creature, allCards, incoming, state: this.state, chip: this.state.chip,
       cardsView: !composer && !creature, panelGrip: Boolean(creature || allCards), searchOpen: this.state.searchOpen || OPEN_SEARCH_TABS.includes(this.state.tab), searchFixed: OPEN_SEARCH_TABS.includes(this.state.tab), query: this.state.query,
       requestedSave: this.state.requestedSave,
       motion: Object.fromEntries([...this.#motion].map(kind => [kind, true])),
@@ -649,10 +658,19 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _attachPartListeners(partId, element, options) {
     super._attachPartListeners(partId, element, options);
-    // the wheel over rules text moves two lines a notch (Dec 6, Emily: "reduce the scroll amount")
+    // The wheel over rules text moves two lines a notch.
     element.addEventListener("wheel", event => gentleTextWheel(event, element), { passive: false });
+    if (partId === "hero") {
+      // Right-click on the incoming flag takes the hit off without applying it.
+      element.addEventListener("contextmenu", event => {
+        const flag = event.target.closest?.(".ah-inc-flag[data-id]");
+        if (!flag) return;
+        event.preventDefault();
+        void this.#tuckIncoming(".ah-inc-flag").then(() => dismissIncoming(this.actor, flag.dataset.id));
+      });
+    }
     if (partId === "hero" || partId === "target") {
-      // Condition icons (Dec 1, Emily): hovering one shows its card, which stays while the pointer is on it.
+      // Condition icons: hovering one shows its card, which stays while the pointer is on it.
       element.addEventListener("pointerover", event => {
         if (event.target.closest?.(".pt-ccard")) return clearTimeout(this.#cardTimer);
         const icon = event.target.closest?.(".ah-ci[data-condition-id]");
@@ -683,7 +701,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       grip?.addEventListener("pointerdown", event => this.#dragChat(event, grip, element));
     }
     if (partId === "main") {
-      // Dec 4 (Emily: "lets also make it draggable so a user can resize if they want"): the All panel's top edge has a grip
+      // The All panel's top edge has a grip.
       const panelGrip = element.querySelector("[data-panel-grip]");
       panelGrip?.addEventListener("pointerdown", event => this.#dragPanel(event, panelGrip));
       panelGrip?.addEventListener("dblclick", () => this.#setPanelHeight(this.#panelLow()));
@@ -719,7 +737,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
         });
         if (!this.#mcSearchFocused) { this.#mcSearchFocused = true; requestAnimationFrame(() => mcSearch.focus({ preventScroll: true })); }
       } else this.#mcSearchFocused = false;
-      // A step opened from the table, or just added, is scrolled into view in the list (a long macro: found live, Dec 7).
+      // A step opened from the table, or just added, is scrolled into view in the list.
       if (this.#mcReveal) {
         this.#mcReveal = false;
         const on = element.querySelector(".pt-msteps .pt-mst.on");
@@ -878,8 +896,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const rescaled = scale !== this.state.scale;
     this.state.scale = scale;
     const middle = this.element.querySelector(".ah-mid");
-    // Live round 7 (Emily: "why are there empty space for cards when there is more on the second page?"): a page holds
-    // as many cards as the grid really shows across, so count its columns rather than estimating them.
+    // A page holds as many cards as the grid really shows across, so count its columns rather than estimating them.
     const grid = middle?.querySelector("[data-hud-cards]");
     const tracks = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
     const columns = tracks > 1 ? tracks : middle?.offsetWidth ? cardColumnsFor(middle.offsetWidth) : this.state.columns;
@@ -893,7 +910,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async showForCombat({ force = false } = {}) {
-    // ArcHUD turned off by this player (Round 54): nothing shows until the button turns it back on
+    // ArcHUD turned off by this player: nothing shows until the button turns it back on.
     if (!isOn()) return this.rendered ? this.close() : null;
     if (!force && !setting("autoShow", true) && !this.rendered) return null;
     const actor = controlledCombatActor(this.actor);
@@ -902,7 +919,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       const filters = getHudPreferences(actor).filters;
       const tab = isCreature(actor) ? (!filters.tab || filters.tab === "favorites" ? "all" : filters.tab) : filters.tab || "favorites";
       this.state = { ...this.state, mid: "cards", tab, timing: HUD_TIMING_FILTERS.includes(filters.timing) ? filters.timing : "all", favFilter: FAVORITE_FILTERS.includes(filters.favorites) ? filters.favorites : "all", searchOpen: false, query: "", page: 0, chip: "", composer: blankComposer(), initiativeKind: "",
-        cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null };
+        cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null, incomingOpen: false, incomingId: "", incomingBlock: false };
     }
     this.actor = actor;
     this.state.targetTokens = localTargetTokens(game.user);
@@ -911,7 +928,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.render({ force: true });
   }
 
-  /** A creature the GM just clicked: open its Intel (Live round 6). */
+  /** A creature the GM just clicked: open its Intel. */
   pendingIntel = "";
   #takePendingIntel() {
     const tokenId = this.pendingIntel;
@@ -981,11 +998,11 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.#context?.actions?.find(action => action.id === id) ?? null;
   }
 
-  /* ---------- design board rounds 7–12: results, area spells, several targets ---------- */
+  /* Results, area spells, several targets ---------- */
 
   /** The state the panels read, with the creature picked from several targets first (the target column shows it). */
   #focusedState() {
-    // A creature the GM clicked: Intel and the target column are both about it (Live round 6).
+    // A creature the GM clicked: Intel and the target column are both about it.
     const intelToken = this.#intelToken();
     if (intelToken) return { ...this.state, targetTokens: [intelToken] };
     const tokens = (this.state.targetTokens ?? [...(game.user?.targets ?? [])]).filter(Boolean);
@@ -1094,7 +1111,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["hero"] });
   }
 
-  /** The party in the middle (board Round 36 · 3); the button again closes it. */
+  /** The party in the middle; the button again closes it. */
   static #onOpenParty() {
     if (this.state.mid === "composer" && this.state.composer.kind === "party") return this.#closeComposer();
     this.state.partyOpen = false;
@@ -1205,7 +1222,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const action = this.#action(id);
     if (!action) return;
-    // A macro opens on what it does; Run plays it (Dec 7).
+    // A macro opens on what it does; Run plays it.
     if (action.kind === "macro") return this.#openComposer({ kind: "macro", macroId: action.macroId, actionId: "" });
     // Strikes open on the Strike, or on Reload when the weapon is empty.
     this.#openComposer({ kind: "action", actionId: action.id, sub: "" });
@@ -1229,7 +1246,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** The footer's Rules button: the action's whole PF2e text in place of the rows, and back (live round 7). */
+  /** The footer's Rules button: the action's whole PF2e text in place of the rows, and back. */
   static #onToggleRules() {
     this.state.composer.rulesOpen = !(this.#context?.composer?.rulesOpen ?? this.state.composer.rulesOpen);
     this.render({ parts: ["main"] });
@@ -1383,13 +1400,12 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // After a Strike, its result shows on the right and the main button becomes the damage it calls for.
     if (!reloading && action.kind === "strike" && result?.success && result.attack !== false && result.output) {
       composer.result = strikeResult(result.output, result.message, { variantIndex: result.variantIndex, token });
-      // A hit rolls its damage, a critical hit its critical damage, and the card shows it (Emily, Dec 3: "if an action is
-      // a hit it automatically rolls for damage and shows panel").
+      // A hit rolls its damage, a critical hit its critical damage, and the card shows it.
       await this.#damageOnHit(composer, action, this.#picks());
       if (composer.result?.tokenId) composer.results = { ...(composer.results ?? {}), [composer.result.tokenId]: composer.result };
       delete composer.selections.variant; // the Multi-attack row follows MAP again
     }
-    // A PF2e action's check shows its result on the right too (Live round 4); a player's secret roll doesn't.
+    // A PF2e action's check shows its result on the right too; a player's secret roll doesn't.
     const check = action.kind === "system-action" && result?.success ? checkResult(result.output, { secret: Boolean(this.#picks().secret) }) : null;
     if (check) composer.check = check;
     const base = action.kind === "spell" && result?.success ? this.#spellOf(action) : null;
@@ -1412,7 +1428,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!strike || !holder?.result) return false;
     const { output: roll, message } = await withDamageMessage(() => rollStrikeDamage(strikeUsage(strike, picks ?? {}), kind, holder.result));
     if (!roll) return false;
-    holder.result = { ...holder.result, rolled: kind, damage: { ...damageSummary(roll), detail: await damageDetail(roll, message) }, roll };
+    holder.result = { ...holder.result, rolled: kind, damage: { ...damageSummary(roll), detail: await damageDetail(roll, message) }, roll, damageMessageId: message?.id ?? null };
     return true;
   }
 
@@ -1433,39 +1449,140 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * The GM applies the rolled damage to one creature, as PF2e's chat card buttons do: the whole roll (with the creature's
-   * resistances and weaknesses), a basic save's share of it, or −1 for healing.
+   * Apply the rolled damage to one creature, as PF2e's chat card buttons do: the whole roll (with the creature's
+   * resistances and weaknesses), a basic save's share of it, or −1 for healing. The GM, or a player on their own
+   * creature, applies it here; for any other creature a player's click asks the GM to apply the damage message.
    */
   static async #onApplyDamage(event, target) {
     event?.stopPropagation?.();
-    if (!game.user?.isGM) return;
     const composer = this.#outcomeState();
     const id = target.dataset.tokenId;
     const token = canvas?.tokens?.get?.(id);
     const roll = composer.result?.roll ?? composer.area?.damage?.roll ?? null;
-    if (!token?.actor || !roll) return;
+    if (!token?.actor || !roll || this.#applying.has(id)) return;
     const multiplier = Number(target.dataset.multiplier ?? 1);
     const kind = target.dataset.kind || "full";
-    const shieldBlockRequest = Boolean(composer.shieldBlock) && multiplier > 0;
-    const action = this.#action(composer.actionId) ?? (composer.actionId ? await findHudAction(this.actor, composer.actionId) : null);
-    const item = action?.kind === "spell" ? this.#spellOf(action) : (action?.ownerActor ?? this.actor)?.items?.get?.(action?.itemId) ?? null;
-    const damage = multiplier < 0 ? Math.trunc(multiplier * roll.total) : multiplier === 1 ? roll : roll.alter(multiplier, 0);
+    this.#applying.add(id);
     try {
-      await token.actor.applyDamage({ damage, token: token.document, item, shieldBlockRequest, rollOptions: new Set(roll.options?.rollOptions ?? []) });
+      if (ownsTarget(id)) {
+        const action = this.#action(composer.actionId) ?? (composer.actionId ? await findHudAction(this.actor, composer.actionId) : null);
+        const item = action?.kind === "spell" ? this.#spellOf(action) : (action?.ownerActor ?? this.actor)?.items?.get?.(action?.itemId) ?? null;
+        const sourceId = composer.result?.roll ? composer.result.damageMessageId : composer.area?.damage?.messageId;
+        await applyRoll({ roll, tokenDocument: token.document, multiplier, item, sourceId });
+      } else {
+        const messageId = composer.result?.roll ? composer.result.damageMessageId : composer.area?.damage?.messageId;
+        if (!await requestApply({ messageId, tokenId: id, multiplier })) {
+          ui.notifications?.warn?.(game.i18n.localize(game.users?.activeGM ? "ARCHUD.ActionHud.PF2e.ApplyNoAnswer" : "ARCHUD.ActionHud.PF2e.ApplyNoGm"));
+          return;
+        }
+      }
     } catch (error) {
       console.error(`${MODULE_ID} | Couldn't apply the damage to ${token.name}`, error);
       return;
+    } finally {
+      this.#applying.delete(id);
     }
-    composer.shieldBlock = false;
-    if (composer.area?.shieldBlock) composer.area = { ...composer.area, shieldBlock: false };
     if (composer.result?.roll) composer.applied = { ...(composer.applied ?? {}), [id]: kind };
     else composer.area = { ...(composer.area ?? {}), applied: { ...(composer.area?.applied ?? {}), [id]: kind } };
     this.render({ parts: ["main", "target"] });
   }
 
+  /* ---------- incoming damage ---------- */
+
   /**
-   * The result card's Hero Point button (live round 7): PF2e's Hero Point reroll of the Strike or check. The new result
-   * replaces the old one on the card; it isn't another action, so it spends nothing and doesn't move MAP.
+   * The flag and card for the hits waiting on the hero (incoming.mjs). A flag slides out when a hit first shows; the
+   * card closes by itself if its hit was applied some other way.
+   */
+  #incomingContext(options = {}) {
+    const actor = this.actor;
+    const pending = actor?.flags?.[MODULE_ID]?.incoming ?? {};
+    for (const id of this.#incomingHidden) if (!Object.hasOwn(pending, id)) this.#incomingHidden.delete(id);
+    const drawn = options.parts ? options.parts.includes("hero") : true;
+    let view = incomingView(actor, { open: this.state.incomingOpen, block: this.state.incomingBlock, hidden: this.#incomingHidden });
+    if (view?.open && view.id !== this.state.incomingId) {
+      Object.assign(this.state, { incomingOpen: false, incomingBlock: false });
+      view = incomingView(actor, { hidden: this.#incomingHidden });
+    }
+    if (!view) {
+      Object.assign(this.state, { incomingOpen: false, incomingId: "", incomingBlock: false });
+      if (drawn) this.#incomingShown = "";
+      return null;
+    }
+    view.enter = drawn && !view.open && view.id !== this.#incomingShown;
+    if (drawn) this.#incomingShown = view.id;
+    return view;
+  }
+
+  /** Slide the flag or the card back under the portrait before the render that takes it away. */
+  async #tuckIncoming(selector) {
+    const element = this.element?.querySelector(selector);
+    if (!element || reducedMotion() || typeof element.animate !== "function") return;
+    await element.animate([{ transform: "translateX(0)" }, { transform: "translateX(-100%)" }],
+      { duration: selector === ".ah-inc-flag" ? 140 : 200, easing: "cubic-bezier(0.5, 0, 0.8, 0.5)", fill: "forwards" }).finished.catch(() => {});
+  }
+
+  /** The flag: it slides back under the portrait and the card slides out in its place. */
+  static async #onOpenIncoming(event, target) {
+    event?.stopPropagation?.();
+    const id = target.dataset.id;
+    if (!id) return;
+    await this.#tuckIncoming(".ah-inc-flag");
+    Object.assign(this.state, { incomingOpen: true, incomingId: id, incomingBlock: false });
+    this.#play("incoming");
+    this.render({ parts: ["hero"] });
+  }
+
+  /** Back to the flag without taking the hit. */
+  async closeIncoming() {
+    if (!this.state.incomingOpen) return false;
+    await this.#tuckIncoming(".ah-inc-card");
+    Object.assign(this.state, { incomingOpen: false, incomingBlock: false });
+    this.#incomingShown = "";
+    this.render({ parts: ["hero"] });
+    return true;
+  }
+
+  static async #onCloseIncoming(event) {
+    event?.stopPropagation?.();
+    await this.closeIncoming();
+  }
+
+  /** Shield Block for the hit on the card: the next Damage, Half or Double goes through the raised shield. */
+  static #onToggleIncomingBlock(event) {
+    event?.stopPropagation?.();
+    this.state.incomingBlock = !this.state.incomingBlock;
+    this.render({ parts: ["hero"] });
+  }
+
+  /** Damage, Half or Double on the card: it slides back under the portrait and PF2e applies the hit. */
+  static async #onApplyIncoming(event, target) {
+    event?.stopPropagation?.();
+    const id = this.state.incomingId;
+    const key = `incoming:${id}`;
+    if (!id || this.#applying.has(key)) return;
+    const multiplier = Number(target.dataset.multiplier ?? 1);
+    const shieldBlock = this.state.incomingBlock;
+    this.#applying.add(key);
+    try {
+      await this.#tuckIncoming(".ah-inc-card");
+      this.#incomingHidden.add(id);
+      Object.assign(this.state, { incomingOpen: false, incomingBlock: false });
+      this.render({ parts: ["hero"] });
+      if (!await applyIncoming(this.actor, id, { multiplier, shieldBlock })) throw new Error("not applied");
+    } catch (error) {
+      console.error(`${MODULE_ID} | Couldn't apply the incoming damage`, error);
+      this.#incomingHidden.delete(id);
+      this.#incomingShown = "";
+      ui.notifications?.warn?.(game.i18n.localize("ARCHUD.ActionHud.Incoming.Failed"));
+      this.render({ parts: ["hero"] });
+    } finally {
+      this.#applying.delete(key);
+    }
+  }
+
+  /**
+   * The result card's Hero Point button: PF2e's Hero Point reroll of the Strike or check. The new result replaces the
+   * old one on the card; it isn't another action, so it spends nothing and doesn't move MAP.
    */
   static async #onHeroReroll(event) {
     event?.stopPropagation?.();
@@ -1487,15 +1604,6 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       composer.check = checkResult([{ roll, message, outcome: message.flags?.pf2e?.context?.outcome }], { secret: old.secret }) ?? old;
     }
     this.render({ parts: ["main", "hero", "target"] });
-  }
-
-  /** PF2e's Block button: the next damage applied goes through the target's raised shield (Shield Block). */
-  static #onToggleShieldBlock(event) {
-    event?.stopPropagation?.();
-    const composer = this.#outcomeState();
-    composer.shieldBlock = !composer.shieldBlock;
-    if (composer.area) composer.area = { ...composer.area, shieldBlock: composer.shieldBlock };
-    this.render({ parts: ["main"] });
   }
 
   /** A weapon's ability (a PF2e roll-option toggle). Switching on an activation spends its actions. */
@@ -1547,7 +1655,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const rank = composer.area?.rank ?? this.#castRank(action);
     const { output: roll, message } = await withDamageMessage(() => rollSpellDamage(spellAtRank(spell, rank, this.#overlay()), rank));
     if (!roll) return;
-    composer.area = { ...(composer.area ?? {}), damage: { roll, ...damageSummary(roll), detail: await damageDetail(roll, message) } };
+    composer.area = { ...(composer.area ?? {}), damage: { roll, messageId: message?.id ?? null, ...damageSummary(roll), detail: await damageDetail(roll, message) } };
     this.render({ parts: ["main"] });
   }
 
@@ -1591,14 +1699,14 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "target"] });
   }
 
-  /* ---------- the hero's sidebar: Perception, class DC and the spellcasting check (design board round 2–3) ---------- */
+  /* --------- the hero's sidebar: Perception, class DC and the spellcasting check ----------. */
 
   static async #onRollPerception(event, target) {
     const secret = Boolean(target.dataset.secret);
     await this.actor?.perception?.roll?.({ event: composerEvent({ secret }), ...(secret ? { rollMode: "blindroll" } : {}) });
   }
 
-  /* ---------- dying (board Round 53 · 2): the recovery check, with its result applied, and Heroic Recovery ---------- */
+  /* --------- dying: the recovery check, with its result applied, and Heroic Recovery ----------. */
 
   static async #onRollRecovery() {
     const actor = this.actor;
@@ -1742,8 +1850,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       + `<button type="button" class="pt-ccbtn" data-action="condChat" ${attrs}><i class="fa-solid fa-comment"></i>${esc(L("Chat"))}</button>`
       + `<span class="ah-sp"></span>${canEdit ? `<button type="button" class="pt-ccbtn" data-action="condRemove" ${attrs}><i class="fa-solid fa-xmark"></i>${esc(L("Remove"))}</button>` : ""}</footer>`;
     section.append(card);
-    // Beside the portrait, level with the icon, but never past the screen's edge (Dec 6, Emily: "to many conditions makes the
-    // flyout go below the screen"). The HUD is scaled, so place it in the HUD's own pixels.
+    // Beside the portrait, level with the icon, but never past the screen's edge. The HUD is scaled, so place it in the
+    // HUD's own pixels.
     const scale = (this.element?.getBoundingClientRect().width || 1) / (this.element?.offsetWidth || 1) || 1;
     const sectionBox = section.getBoundingClientRect();
     const art = icon.closest(".ah-art")?.getBoundingClientRect() ?? icon.getBoundingClientRect();
@@ -1842,7 +1950,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     game.macros?.get?.(this.state.composer.macroId)?.sheet?.render?.(true);
   }
 
-  /* ---------- a macro's edit mode (Dec 7, board Round 61) ---------- */
+  /* --------- a macro's edit mode ---------- */
 
   /** The step whose choices are open in edit mode, if any: picks, the roll toggles and the rank go to it, not to the composer. */
   #editingStep() {
@@ -1940,9 +2048,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   #mcReveal = false;
 
   /**
-   * Drag a step's row (Dec 7, Emily: "when draging and reordering it should look like you are dragging and reordering the entire row";
-   * "dragging a row should not be tilted"; no handle: the 6 dots "should never exist"). The whole row lifts and follows the pointer,
-   * the others make room around an empty slot where it will land, and the list scrolls when the pointer nears its top or bottom.
+   * Drag a step's row. The whole row lifts and follows the pointer, the others make room around an empty slot where it
+   * will land, and the list scrolls when the pointer nears its top or bottom.
    */
   #dragStep(event, list) {
     const row = event.target.closest?.("[data-mc-step]");
@@ -2019,7 +2126,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     window.addEventListener("pointercancel", up);
   }
 
-  /** The picked steps as a Foundry macro: in your macros and on the hotbar (Dec 7: "saving should be saved as a macro instead of a sequence"). */
+  /** The picked steps as a Foundry macro: in your macros and on the hotbar. */
   static async #onSaveMacro() {
     const history = getHudUndoHistory(this.actor);
     const chosen = this.state.composer.historySelection.map(Number).sort((a, b) => a - b).map(index => history[index]).filter(record => record?.actionId);
@@ -2070,11 +2177,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * Pick a row (or the suggestion). Picking the picked row again lets it go.
-   * Dec 4 (Emily: "when an action is suggested it should bring you to that action instead of using it automatically"):
-   * the suggestion takes you to its row — its category if the list shows another one, past a search that hides it,
-   * scrolled into view with its text open — and nothing is used. The Strike button that takes the suggestion's place
-   * ignores clicks for a moment, so a double-click on the suggestion doesn't roll it.
+   * Pick a row (or the suggestion). Picking the picked row again lets it go. the suggestion takes you to its row — its
+   * category if the list shows another one, past a search that hides it, scrolled into view with its text open — and
+   * nothing is used. The Strike button that takes the suggestion's place ignores clicks for a moment, so a double-click
+   * on the suggestion doesn't roll it.
    */
   static #onCrPick(event, target) {
     const id = target?.dataset?.rowId ?? "";
@@ -2135,9 +2241,9 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * A character's pick, used from the All tab (board Round 40). A Strike rolls at the turn's MAP with the choices last
-   * made for that weapon, and its damage follows a hit; an action with nothing to choose is used and its check shows
-   * under it; anything with a choice to make opens the composer its card opens.
+   * A character's pick, used from the All tab. A Strike rolls at the turn's MAP with the choices last made for that
+   * weapon, and its damage follows a hit; an action with nothing to choose is used and its check shows under it;
+   * anything with a choice to make opens the composer its card opens.
    */
   async #allGo(row) {
     const action = this.#action(row.actionId);
@@ -2161,8 +2267,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const outcome = strikeResult(result.output, result.message, { variantIndex: result.variantIndex, token });
     this.state.lastStrike = outcome ? { ...outcome, rowId: row.id } : null;
     // The picked row opens on the result. A hit rolls its damage, a critical hit its critical damage, without another
-    // click (board round 27), and the card shows it with the apply buttons.
-    this.state.crOut = outcome ? { rowId: row.id, actionId: action.id, result: outcome, applied: {}, shieldBlock: false } : null;
+    // click, and the card shows it with the apply buttons.
+    this.state.crOut = outcome ? { rowId: row.id, actionId: action.id, result: outcome, applied: {} } : null;
     this.#crPicked = true;
     if (this.state.crOut) await this.#damageOnHit(this.state.crOut, action, selections);
     // Draconic Momentum and the like: a critical hit recharges an ability.
@@ -2180,7 +2286,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const action = this.#action(row.actionId) ?? await findHudAction(this.actor, row.actionId);
     if (!action) return;
     const last = this.state.lastStrike?.rowId === row.id ? this.state.lastStrike : null;
-    const holder = this.state.crOut?.rowId === row.id ? this.state.crOut : { rowId: row.id, actionId: action.id, result: last ?? { degree: null, total: "" }, applied: {}, shieldBlock: false };
+    const holder = this.state.crOut?.rowId === row.id ? this.state.crOut : { rowId: row.id, actionId: action.id, result: last ?? { degree: null, total: "" }, applied: {} };
     if (await this.#rollDamageInto(holder, action, {}, kind)) { holder.applied = {}; this.state.crOut = holder; this.#crPicked = true; }
   }
 
@@ -2281,7 +2387,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     await clearChatLog();
   }
 
-  /** A check just resolved: float its outcome over the hero's or the target's portrait (each has its own switch, Dec 9). */
+  /** A check just resolved: float its outcome over the hero's or the target's portrait. */
   async flyOutcome(message) {
     if (!this.rendered || this.collapsed || (!setting("flyTextHero", true) && !setting("flyTextTarget", true))) return;
     const token = this.#targetToken();
@@ -2363,12 +2469,15 @@ function requestSave(request = {}) {
   return hud?.requestSave(request) ?? false;
 }
 
-/** Keybindings must be registered during init. Names, descriptions and starting keys come from keys.mjs (the settings window's
- *  Hotkeys page sets them right there, Dec 9): Turn ArcHUD on or off, Close the composer, Hotkey 1 to Hotkey 10. */
+/**
+ * Keybindings must be registered during init. Names, descriptions and starting keys come from keys.mjs: Turn ArcHUD on
+ * or off, Close the composer, Hotkey 1 to Hotkey 10.
+ */
 export function registerHudKeybindings() {
   const onDown = hotkey => {
     if (hotkey.action === "toggleHud") return () => { setOn(!isOn()); return true; };
     if (hotkey.action === "actionHudBack") return () => {
+      if (hud?.rendered && hud.state.incomingOpen) { void hud.closeIncoming(); return true; }
       if (!hud?.rendered || hud.state.mid !== "composer") return false;
       hud.closeComposer();
       return true;
@@ -2422,8 +2531,8 @@ export function registerActionHud() {
   });
   Hooks.on("controlToken", (token, controlled) => {
     if (controlled && token?.actor) selectedTokenId = token.id;
-    // Live round 6 (Emily): a GM's click on a creature opens its Intel straight away, without targeting it. Not on that
-    // creature's own turn, when the GM is running it and wants its actions.
+    // A GM's click on a creature opens its Intel straight away, without targeting it. Not on that creature's own turn,
+    // when the GM is running it and wants its actions.
     if (controlled && hud && intelOnClick(token)) hud.pendingIntel = token.id;
     refresh();
   });
@@ -2435,7 +2544,7 @@ export function registerActionHud() {
     });
     if (parts.length) refresh(parts);
   });
-  // PF2e conditions and effects are items.
+  // Conditions and effects are items.
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, () => refresh(HUD_PARTS));
   Hooks.on("updateToken", () => refresh(["hero", "target", "main", "rail"]));
   // A placed area (a v14 Template Region) that moves, changes or goes away changes who's in it.

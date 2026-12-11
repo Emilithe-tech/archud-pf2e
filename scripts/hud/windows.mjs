@@ -1,9 +1,8 @@
 /**
- * One user can have Foundry open in more than one window (Dec 10 testing: two Gamemaster windows each applied Dying at
- * 0 HP, and each counted the other's rolls). Foundry tells them apart only as the same user, so the windows of one user
- * find each other over the module's socket: the one open longest leads, and only it runs the automations that one
- * client should run (turn start, Recall Knowledge reveals, movement). A window that closes says goodbye; one that stops
- * answering is forgotten after a while.
+ * One user can have Foundry open in more than one window. Foundry tells them apart only as the same user, so the
+ * windows of one user find each other over the module's socket: the one open longest leads, and only it runs the
+ * automations that one client should run (turn start, Recall Knowledge reveals, movement). A window that closes says
+ * goodbye; one that stops answering is forgotten after a while.
  */
 import { MODULE_ID } from "./constants.mjs";
 

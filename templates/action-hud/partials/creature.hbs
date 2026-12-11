@@ -1,4 +1,4 @@
-{{!-- The GM's creature panel (design board rounds 20–33). Rows are picks; the footer rolls the pick. --}}
+{{!-- The GM's creature panel. Rows are picks; the footer rolls the pick. --}}
 <div class="ah-cp k-creature norow {{creature.cls}}" data-creature-panel>
   <div class="ah-h2">
     <span class="ah-sname">{{creature.header.name}}</span>
@@ -6,7 +6,7 @@
   </div>
   <div class="cr-body">
     {{#if creature.detail}}
-    {{!-- A character's All tab, list + detail (board Round 40 · 4): a compact list on the left, the picked one on the right. --}}
+    {{!-- A character's All tab, list + detail: a compact list on the left, the picked one on the right. --}}
     <div class="al-two">
       <div class="al-left">
         <label class="cr-search"><i class="fa-solid fa-magnifying-glass"></i>{{#if creature.searchLabel}}<input type="text" data-cr-search value="{{creature.query}}" placeholder="{{creature.searchLabel}}" aria-label="{{creature.searchLabel}}" autocomplete="off" spellcheck="false">{{else}}<input type="text" data-cr-search value="{{creature.query}}" placeholder="{{localize 'ARCHUD.ActionHud.Creature.Search'}}" aria-label="{{localize 'ARCHUD.ActionHud.Creature.Search'}}" autocomplete="off" spellcheck="false">{{/if}}</label>

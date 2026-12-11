@@ -1,8 +1,7 @@
 /**
- * The mouse wheel over the HUD's rules text (Dec 6, Emily: "can we reduce the scroll amount - its super large and makes it hard
- * to read if there is a lot of text"). A wheel notch is about 100px, most of a condition card's six lines or a good part of the
- * Rules view, so a notch moves two lines here. Trackpads (small pixel steps) keep their own smooth scrolling; Ctrl and Shift
- * keep theirs too.
+ * The mouse wheel over the HUD's rules text. A wheel notch is about 100px, most of a condition card's six lines or a
+ * good part of the Rules view, so a notch moves two lines here. Trackpads (small pixel steps) keep their own smooth
+ * scrolling; Ctrl and Shift keep theirs too.
  */
 export const TEXT_AREAS = ".pt-cctext, .pt-rules, .cr-rules, .al-detail .tx";
 export const LINES_PER_NOTCH = 2;

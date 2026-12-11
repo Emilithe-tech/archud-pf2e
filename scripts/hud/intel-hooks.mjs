@@ -12,7 +12,7 @@ const escape = value => globalThis.foundry?.utils?.escapeHTML?.(String(value ?? 
 
 export function isPrimaryGM(user = globalThis.game?.user) {
   const active = globalThis.game?.users?.activeGM;
-  // and of that GM's windows, one (Dec 10 testing: two Gamemaster windows)
+  // And of that GM's windows, one
   return (active ? active.id === user?.id : Boolean(user?.isGM)) && isLeadWindow();
 }
 

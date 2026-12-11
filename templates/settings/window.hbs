@@ -1,4 +1,4 @@
-{{!-- ArcHUD's settings window (board Rounds 55–59): sections down the left, one page at a time. --}}
+{{!-- ArcHUD's settings window: sections down the left, one page at a time. --}}
 <div class="acf">
   <nav class="acf-nav" aria-label="{{localize 'ARCHUD.Settings.Title'}}">
     <div class="acf-power">
@@ -18,8 +18,7 @@
       <h3>{{page.title}}{{#if page.gm}}<em>GM</em>{{/if}}</h3>
       {{#each page.rows}}{{> "modules/archud-pf2e/templates/settings/row.hbs"}}{{/each}}
       {{#if page.keys}}
-      {{!-- Hotkeys (Dec 9, style 1): each key in a box like Display's; click it, press the new key. While it waits, Clear and Cancel
-           sit to its left; ↺ at the box's end puts back a key you changed. A key another hotkey has too gets a note under the row. --}}
+      {{!-- Hotkeys: each key in a box like Display's; click it, press the new key. While it waits, Clear and Cancel sit to its left; ↺ at the box's end puts back a key you changed. A key another hotkey has too gets a note under the row. --}}
       {{#each page.keys}}
       <h4 class="acf-sh"><i class="fa-solid {{icon}}"></i>{{label}}</h4>
       {{#each rows}}
@@ -46,7 +45,7 @@
       <button type="button" class="acf-btn ghost" data-action="themeImport"><i class="fa-solid fa-file-import"></i>{{localize "ARCHUD.Settings.Theme.Import"}}</button>{{/if}}
       <span class="sp"></span>
       {{#if page.canResetTheme}}
-      {{!-- editing a theme: nothing is saved until Save (Dec 9: the category numbers are the unsaved changes) --}}
+      {{!-- Editing a theme: nothing is saved until Save. --}}
       <button type="button" class="acf-btn ghost" data-action="themeDiscard" {{#unless page.themeDirty}}disabled{{/unless}}>{{localize "ARCHUD.Settings.Theme.Discard"}}</button>
       <button type="button" class="acf-btn" data-action="themeSave" {{#unless page.themeDirty}}disabled{{/unless}}>{{localize "ARCHUD.Settings.Theme.Save"}}</button>
       {{else}}
