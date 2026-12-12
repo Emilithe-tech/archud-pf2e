@@ -94,7 +94,8 @@ export function outsideRecord(actor, message, spent, economy) {
     item: strike ? item?.name ?? "" : "", img: item?.img ?? "",
     spent: { actions: spent.cost.type === "action" ? Math.max(0, Number(spent.cost.actions) || 0) : 0, reaction: spent.cost.type === "reaction" },
     attack: Boolean(spent.attack), penalty: spent.attack ? [0, agile ? -4 : -5, agile ? -8 : -10][step] : 0,
-    result: !blind && degree ? { degree, total: Number.isFinite(total) ? total : null } : null
+    result: !blind && degree ? { degree, total: Number.isFinite(total) ? total : null } : null,
+    messageId: message?.id ?? "", origin: item?.uuid ?? ""
   };
 }
 

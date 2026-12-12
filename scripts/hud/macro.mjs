@@ -9,6 +9,7 @@
  */
 import { MODULE_ID } from "./constants.mjs";
 import { executeHudAction } from "./execution.mjs";
+import { rollDamageAfterStrike } from "./outcomes.mjs";
 import { discoverHudActions } from "./discovery.mjs";
 import { collectSpellData } from "./spells.mjs";
 import { chosenCastOption } from "./availability.mjs";
@@ -74,8 +75,8 @@ export const macroName = data => data.steps.map(step => step.label || step.name)
 /**
  * The macro without ArcHUD: each step as PF2e's own buttons would do it. A Strike rolls at the MAP of the attacks made so far in this
  * macro; a PF2e action (Seek, Trip…) is used with its skill and the current target; a spell is cast at its rank (PF2e takes the slot);
- * an item is used up; an ability is posted as PF2e's hotbar macro would; a macro step runs that macro. Stops at the first step that
- * can't go. This function is copied into each macro's script, so it uses nothing but Foundry and PF2e.
+ * an item is used up; an ability is posted as PF2e's hotbar macro would; a macro step runs that macro. A Strike that hits rolls its damage
+ * (its critical damage on a critical hit). Stops at the first step that can't go. This function is copied into each macro's script, so it uses nothing but Foundry and PF2e.
  */
 export async function playPlain(data, { actor = null, token = null, event = null } = {}) {
   const steps = Array.isArray(data?.steps) ? data.steps : [];
@@ -128,9 +129,12 @@ export async function playPlain(data, { actor = null, token = null, event = null
         done = aux ? (await aux.execute({ selection: picks.auxSelection || null }), true) : null;
       } else {
         const variants = found.variants ?? [];
-        const variant = variants[Math.min(attacks, variants.length - 1)];
+        const map = Math.min(attacks, variants.length - 1);
+        const variant = variants[map];
         done = variant?.roll ? await variant.roll({ event }) : null;
         attacks += 1;
+        const degree = Number(done?.degreeOfSuccess);
+        if (degree >= 2) await (degree === 3 ? found.critical : found.damage)?.({ event, mapIncreases: Math.max(0, map) });
       }
     } else if (kind === "pf2e") {
       const options = { actors: [who], event };
@@ -264,6 +268,7 @@ export async function runSteps(data, scope = {}) {
     }
     const result = await executeHudAction(actor, action.id, { selections: step.selections ?? {}, targetToken, event: scope.event ?? null });
     if (!result?.success) break;
+    await rollDamageAfterStrike(actor, action, result, step.selections ?? {});
   }
   globalThis.game?.arcHud?.refresh?.(["main", "hero", "rail"]);
   return true;

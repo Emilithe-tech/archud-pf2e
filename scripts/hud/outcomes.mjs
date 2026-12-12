@@ -3,8 +3,8 @@
  * an area spell's burst, the creatures in it, their saves and what each one takes. Rolls still go through PF2e and post
  * its own chat cards; this only reads them back for the composer.
  */
-import { MODULE_ID, number } from "./constants.mjs";
-import { composerEvent } from "./execution.mjs";
+import { MODULE_ID, number, setting } from "./constants.mjs";
+import { composerEvent, findStrike, strikeUsage } from "./execution.mjs";
 import { immunitiesWeaknessesResistances } from "./pf2e.mjs";
 
 const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -165,6 +165,22 @@ export async function rollStrikeDamage(usage, kind, result) {
   if (Number.isInteger(result?.variantIndex)) params.mapIncreases = Math.min(2, result.variantIndex);
   const output = await roll(params);
   return output && typeof output === "object" ? output : null;
+}
+
+/**
+ * A Strike used outside the composer (a macro, the plan): a hit rolls its damage and a critical hit its critical damage,
+ * with the attack's own context, as the composer does with Auto roll for Strike on hit. Resolves to the damage message.
+ */
+export async function rollDamageAfterStrike(actor, action, result, selections = {}) {
+  if (action?.kind !== "strike" || !result?.success || result.attack === false || !result.output) return null;
+  if (selections?.reload || (selections?.aux !== undefined && selections.aux !== "")) return null;
+  if (!setting("autoRollStrikeDamage", true)) return null;
+  const outcome = strikeResult(result.output, result.message, { variantIndex: result.variantIndex ?? 0 });
+  if (outcome?.degree !== "s" && outcome?.degree !== "cs") return null;
+  const strike = findStrike(action.ownerActor ?? actor, action);
+  if (!strike) return null;
+  const { message } = await withDamageMessage(() => rollStrikeDamage(strikeUsage(strike, selections), outcome.degree === "cs" ? "critical" : "damage", outcome));
+  return message ?? null;
 }
 
 /* ---------- a weapon's abilities: PF2e's roll-option toggles ---------- */

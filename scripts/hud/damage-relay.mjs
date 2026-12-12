@@ -1,14 +1,15 @@
 /**
  * Apply damage for players. A player may change only the creatures they own, so the Apply buttons of a creature they
  * don't own ask the active GM: the GM's leading window applies the damage message's roll, as PF2e's chat card buttons
- * do, and answers. A GM, or a player applying to their own creature, applies it straight away.
+ * do, and answers. A GM, or a player applying to their own creature, applies it straight away. Taking damage back when
+ * its action is undone goes the same way.
  */
 import { MODULE_ID } from "./constants.mjs";
 import { isLeadWindow } from "./windows.mjs";
 
 const SOCKET = `module.${MODULE_ID}`;
 const WAIT = 15_000;
-const waiting = new Map(); // request id -> settle(ok)
+const waiting = new Map(); // request id -> settle(answer)
 
 const token = id => globalThis.canvas?.tokens?.get?.(id) ?? null;
 
@@ -97,13 +98,130 @@ export function mayRequest(message, user) {
   return Boolean(message.actor?.testUserPermission?.(user, "OWNER"));
 }
 
+/* ---------- taking damage back when its action is undone ---------- */
+
+const listOf = messages => messages?.contents ?? [...(messages?.values?.() ?? [])];
+const stamp = message => Number(message?.timestamp) || 0;
+const lastPart = ref => String(ref ?? "").split(".").at(-1);
+
+function sameActor(message, actor) {
+  const speaker = message?.actor ?? null;
+  if (speaker && actor) return speaker === actor || (Boolean(speaker.uuid) && speaker.uuid === actor.uuid);
+  return Boolean(actor?.id) && message?.speaker?.actor === actor.id;
+}
+
+/**
+ * The damage a creature rolled for an action: damage rolls it made from the action's own roll on (or from when the
+ * action was taken), from the same item when the action has one.
+ */
+export function damageRolledFor(actor, { since = 0, origin = "", messages = globalThis.game?.messages } = {}) {
+  return listOf(messages).filter(message => message?.flags?.pf2e?.context?.type === "damage-roll" && stamp(message) >= since
+    && sameActor(message, actor) && (!origin || !message.flags.pf2e.origin?.uuid || message.flags.pf2e.origin.uuid === origin));
+}
+
+/** Whether a damage-taken message is about the creature a damage roll hit. */
+function hitBy(damage, taken) {
+  const target = damage?.flags?.pf2e?.context?.target ?? {};
+  const applied = taken?.flags?.pf2e?.appliedDamage ?? {};
+  return (Boolean(target.actor) && applied.uuid === target.actor) || (Boolean(target.token) && taken?.speaker?.token === lastPart(target.token));
+}
+
+/**
+ * PF2e's "damage taken" messages that came from these damage rolls and haven't been reverted: those the HUD applied
+ * name their roll (flags.archud-pf2e.source); one from PF2e's own buttons is matched by item, creature and time.
+ */
+export function damageTakenFrom(damage, messages = globalThis.game?.messages) {
+  const ids = new Set(damage.map(message => message.id));
+  return listOf(messages).filter(taken => {
+    if (taken?.flags?.pf2e?.context?.type !== "damage-taken") return false;
+    const applied = taken.flags.pf2e.appliedDamage;
+    if (!applied || applied.isReverted) return false;
+    const source = taken.flags?.[MODULE_ID]?.source;
+    if (source) return ids.has(source);
+    const origin = taken.flags?.pf2e?.origin?.uuid;
+    return Boolean(origin) && damage.some(message => message.flags?.pf2e?.origin?.uuid === origin && stamp(taken) >= stamp(message) && hitBy(message, taken));
+  });
+}
+
+/** PF2e's damage-taken card once reverted: its lines struck through and no Revert button, as PF2e's own button leaves it. */
+function revertedContent(content) {
+  if (typeof globalThis.document?.createElement !== "function") return null;
+  const box = globalThis.document.createElement("div");
+  box.innerHTML = content ?? "";
+  box.querySelector("span.statements")?.classList.add("reverted");
+  box.querySelector("button[data-action=revertDamage]")?.remove();
+  return box.innerHTML;
+}
+
+const canChange = (document, user) => Boolean(user?.isGM || document?.canUserModify?.(user, "update") || document?.isOwner);
+
+/**
+ * Take back damage rolled for an undone action: PF2e's undoDamage on each creature it was applied to (Hit Points,
+ * shield, persistent damage), its card marked reverted, and any hit still waiting on a creature (incoming.mjs) taken off.
+ * Only what this user may change; returns the creatures' names and whether anything was left for the GM.
+ */
+export async function revertDamage(ids, { messages = globalThis.game?.messages, user = globalThis.game?.user } = {}) {
+  const damage = ids.map(id => messages?.get?.(id)).filter(Boolean);
+  const names = [];
+  let left = false;
+  for (const message of damage) {
+    const ref = message.flags?.pf2e?.context?.target ?? {};
+    const hit = globalThis.fromUuidSync?.(ref.token ?? "")?.actor ?? globalThis.fromUuidSync?.(ref.actor ?? "") ?? null;
+    if (!hit?.flags?.[MODULE_ID]?.incoming?.[message.id]) continue;
+    if (hit.isOwner) await hit.unsetFlag(MODULE_ID, `incoming.${message.id}`);
+    else left = true;
+  }
+  for (const taken of damageTakenFrom(damage, messages)) {
+    const applied = taken.flags.pf2e.appliedDamage;
+    const creature = globalThis.fromUuidSync?.(applied.uuid) ?? null;
+    if (typeof creature?.undoDamage !== "function") continue;
+    if (!creature.isOwner || !canChange(taken, user)) { left = true; continue; }
+    await creature.undoDamage(applied);
+    const content = revertedContent(taken.content);
+    await taken.update({ [`flags.pf2e.appliedDamage.isReverted`]: true, ...(content === null ? {} : { content }) });
+    if (!names.includes(creature.name)) names.push(creature.name);
+  }
+  return { names, left };
+}
+
+/**
+ * Take back an undone action's damage: this window does what it may; the rest (a creature or card the player can't
+ * change) goes to the GM. Resolves to the names of the creatures whose damage was taken back.
+ */
+export async function undoDamage(ids) {
+  const game = globalThis.game;
+  if (!ids?.length) return [];
+  const own = await revertDamage(ids);
+  if (!own.left || game?.user?.isGM || !game?.socket || !game.users?.activeGM) return own.names;
+  const id = globalThis.foundry?.utils?.randomID?.(16) ?? Math.random().toString(36).slice(2, 18);
+  const more = await new Promise(resolve => {
+    const timer = setTimeout(() => { waiting.delete(id); resolve([]); }, WAIT);
+    waiting.set(id, names => { clearTimeout(timer); waiting.delete(id); resolve(Array.isArray(names) ? names : []); });
+    game.socket.emit(SOCKET, { type: "revertDamage", id, user: game.user.id, ids });
+  });
+  return [...new Set([...own.names, ...more])];
+}
+
 /** The GM's side: the active GM's leading window applies a player's request and answers it. */
 export async function hearDamageRequest(data, { game = globalThis.game, lead = isLeadWindow } = {}) {
-  if (data?.type === "applyDamageDone") {
-    if (data.user === game?.user?.id) waiting.get(data.id)?.(data.ok);
+  if (data?.type === "applyDamageDone" || data?.type === "revertDamageDone") {
+    if (data.user === game?.user?.id) waiting.get(data.id)?.(data.type === "revertDamageDone" ? data.names : data.ok);
     return;
   }
-  if (data?.type !== "applyDamage" || !game?.user?.isGM || game.users?.activeGM?.id !== game.user.id || !lead()) return;
+  if (!game?.user?.isGM || game.users?.activeGM?.id !== game.user.id || !lead()) return;
+  if (data?.type === "revertDamage") {
+    const answer = names => game.socket?.emit(SOCKET, { type: "revertDamageDone", id: data.id, user: data.user, names });
+    try {
+      const user = game.users.get(data.user);
+      const ids = (Array.isArray(data.ids) ? data.ids : []).filter(id => mayRequest(game.messages?.get(id), user));
+      answer(ids.length ? (await revertDamage(ids, { messages: game.messages, user: game.user })).names : []);
+    } catch (error) {
+      console.error(`${MODULE_ID} | Couldn't take back a player's damage`, error);
+      answer([]);
+    }
+    return;
+  }
+  if (data?.type !== "applyDamage") return;
   const answer = ok => game.socket?.emit(SOCKET, { type: "applyDamageDone", id: data.id, user: data.user, ok: Boolean(ok) });
   try {
     const user = game.users.get(data.user);

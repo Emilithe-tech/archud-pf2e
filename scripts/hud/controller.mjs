@@ -11,7 +11,7 @@ import { CHAT_MIN_HEIGHT, clearChatLog, exportChatLog, getChatLayout, nextChatSn
 import { buildComposer, conditionText, creatureRowRules, strikeFormulas, strikeOutcomeCard } from "./composers.mjs";
 import { combatantForActor, economyCycleKey, ensureCombatEconomy, getCombatEconomy, resetCombatEconomy } from "./economy.mjs";
 import { composerEvent, executeHudAction, findHudAction, findStrike, spendHudActions, strikeUsage } from "./execution.mjs";
-import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, mustRollDamage, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
+import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, mustRollDamage, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollDamageAfterStrike, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
 import { getTargetIntelPresentation, isAlly } from "./target-intel.mjs";
 import { dropHeldAction, fireHeldAction, holdHudAction } from "./held.mjs";
 import { applyRoll, ownsTarget, requestApply } from "./damage-relay.mjs";
@@ -418,6 +418,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ---------- initiative ---------- */
 
+  /** @this {ArcHud} */
   static async #onRollInitiative() {
     const combat = game.combat;
     const combatant = combatantForActor(this.actor, combat);
@@ -477,22 +478,26 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     await tumble.finished.catch(() => {});
   }
 
+  /** @this {ArcHud} */
   static #onInitiativeKinds() {
     this.state.initiativeKindsOpen = !this.state.initiativeKindsOpen;
     this.render({ parts: ["target"] });
   }
 
+  /** @this {ArcHud} */
   static #onPickInitiativeKind(_event, target) {
     this.state.initiativeKind = String(target.dataset.kind ?? "");
     this.state.initiativeKindsOpen = false;
     this.render({ parts: ["target"] });
   }
 
+  /** @this {ArcHud} */
   static async #onRollNpcInitiative() {
     if (!game.user.isGM) return;
     await game.combat?.rollNPC({ skipDialog: true });
   }
 
+  /** @this {ArcHud} */
   static async #onToggleMinimized() {
     const collapsing = !this.collapsed;
     const still = reducedMotion();
@@ -1094,6 +1099,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ---------- left: hero and party ---------- */
 
+  /** @this {ArcHud} */
   static async #onToggleParty() {
     if (this.state.partyOpen) await this.#leave(".ah-plist", 120);
     else this.#play("roster");
@@ -1101,6 +1107,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["hero", "main"] });
   }
 
+  /** @this {ArcHud} */
   static #onOpenMember(event, target) {
     const memberId = target.dataset.memberId;
     if (this.state.mid === "composer" && this.state.composer.kind === "member" && this.state.composer.memberId === memberId) {
@@ -1111,25 +1118,31 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["hero"] });
   }
 
-  /** The party in the middle; the button again closes it. */
+  /**
+   * The party in the middle; the button again closes it.
+   * @this {ArcHud}
+   */
   static #onOpenParty() {
     if (this.state.mid === "composer" && this.state.composer.kind === "party") return this.#closeComposer();
     this.state.partyOpen = false;
     return this.#openComposer({ kind: "party" });
   }
 
+  /** @this {ArcHud} */
   static async #onPinMember(event, target) {
     event?.stopPropagation?.();
     await togglePartyPin(this.actor, target.dataset.memberId);
     this.render({ parts: ["hero", "main"] });
   }
 
+  /** @this {ArcHud} */
   static #onOpenLayer(event, target) {
     this.#openComposer({ kind: "defenses", subject: target.dataset.subject || "self", layer: target.dataset.layer || "" });
   }
 
   /* ---------- middle: tabs, cards, search ---------- */
 
+  /** @this {ArcHud} */
   static async #onSetTab(event, target) {
     const tab = target.dataset.tab;
     if (!HUD_TABS.some(entry => entry.id === tab) && tab !== "all") return;
@@ -1153,6 +1166,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }, 1500);
   }
 
+  /** @this {ArcHud} */
   static async #onSetProfFilter(event, target) {
     this.#play("cards");
     this.state.profFilter = String(target.dataset.timing ?? "all");
@@ -1160,6 +1174,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onSetTiming(event, target) {
     const timing = target.dataset.timing;
     if (!HUD_TIMING_FILTERS.includes(timing)) return;
@@ -1170,7 +1185,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#saveFilters({ timing });
   }
 
-  /** Favorites: All, Recent (what was used last) or Favorited (pinned). Kept per character like the other filters. */
+  /**
+   * Favorites: All, Recent (what was used last) or Favorited (pinned). Kept per character like the other filters.
+   * @this {ArcHud}
+   */
   static async #onSetFavFilter(event, target) {
     const favorites = target.dataset.timing;
     if (!FAVORITE_FILTERS.includes(favorites)) return;
@@ -1181,6 +1199,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#saveFilters({ favorites });
   }
 
+  /** @this {ArcHud} */
   static async #onSetSpellRank(event, target) {
     this.#play("cards");
     this.state.spellRank = String(target.dataset.timing ?? "all");
@@ -1188,6 +1207,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onOpenSearch() {
     this.#play("search");
     this.state.searchOpen = true;
@@ -1196,6 +1216,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.element?.querySelector("[data-hud-search]")?.focus();
   }
 
+  /** @this {ArcHud} */
   static #onCloseSearch() {
     this.state.searchOpen = false;
     this.state.query = "";
@@ -1203,6 +1224,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onPage(event, target) {
     this.#play("cards");
     const absolute = target.dataset.page !== undefined ? Number(target.dataset.page) : NaN;
@@ -1210,6 +1232,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onUseCard(event, target) {
     const id = target.dataset.cardId;
     if (target.dataset.saved) return this.#loadSequence(id);
@@ -1237,28 +1260,37 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ---------- composers ---------- */
 
+  /** @this {ArcHud} */
   static #onBack() {
     this.#closeComposer();
   }
 
+  /** @this {ArcHud} */
   static #onSetView(event, target) {
     this.state.composer.view = target.dataset.view || "quick";
     this.render({ parts: ["main"] });
   }
 
-  /** The footer's Rules button: the action's whole PF2e text in place of the rows, and back. */
+  /**
+   * The footer's Rules button: the action's whole PF2e text in place of the rows, and back.
+   * @this {ArcHud}
+   */
   static #onToggleRules() {
     this.state.composer.rulesOpen = !(this.#context?.composer?.rulesOpen ?? this.state.composer.rulesOpen);
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onToggleChip(event, target) {
     const chip = target.dataset.chip;
     this.state.chip = this.state.chip === chip ? "" : chip;
     this.render({ parts: ["main"] });
   }
 
-  /** The weapon row: Strike, its other usages (thrown, combination melee), and its PF2e weapon actions (Draw, Grip, Sheathe…). */
+  /**
+   * The weapon row: Strike, its other usages (thrown, combination melee), and its PF2e weapon actions (Draw, Grip, Sheathe…).
+   * @this {ArcHud}
+   */
   static async #onWeaponAct(event, target) {
     const composer = this.state.composer;
     const act = String(target.dataset.act ?? "");
@@ -1276,6 +1308,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onPickGlyph(event, target) {
     const { key, value } = target.dataset;
     if (target.dataset.locked) return;
@@ -1290,7 +1323,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** Take loaded ammunition back out of the weapon, the way PF2e's sheet unloads it. */
+  /**
+   * Take loaded ammunition back out of the weapon, the way PF2e's sheet unloads it.
+   * @this {ArcHud}
+   */
   static async #onUnloadAmmo(event, target) {
     const action = this.#action(this.#context?.composer?.actionId ?? this.state.composer.actionId);
     const owner = action?.ownerActor ?? this.actor;
@@ -1306,7 +1342,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** Post the action's description card to chat without using it: PF2e's own card for the item, spell or action. */
+  /**
+   * Post the action's description card to chat without using it: PF2e's own card for the item, spell or action.
+   * @this {ArcHud}
+   */
   static async #onSendToChat() {
     const action = this.#action(this.#context?.composer?.actionId ?? this.state.composer.actionId);
     if (!action) return;
@@ -1335,7 +1374,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  /** A situational circumstance bonus or penalty for this roll, −5 to +5. */
+  /**
+   * A situational circumstance bonus or penalty for this roll, −5 to +5.
+   * @this {ArcHud}
+   */
   static #onStepBonus(event, target) {
     const step = this.#editingStep();
     const selections = step ? (step.selections ??= {}) : this.state.composer.selections;
@@ -1352,7 +1394,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return picks;
   }
 
-  /** Open the sheet of the item behind the composer (a spell's chosen variant opens that variant). */
+  /**
+   * Open the sheet of the item behind the composer (a spell's chosen variant opens that variant).
+   * @this {ArcHud}
+   */
   static #onOpenItem() {
     const action = this.#action(this.#context?.composer?.actionId ?? this.state.composer.actionId);
     const owner = action?.ownerActor ?? this.actor;
@@ -1363,12 +1408,16 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     (variant ?? item).sheet?.render(true);
   }
 
+  /** @this {ArcHud} */
   static #onStepGlyph(event, target) {
     if (target.dataset.locked) return;
     this.#step(target.dataset.key, 1, Number(target.dataset.max) || 1);
   }
 
-  /** A spell rank: the first usable slot or use at that rank. */
+  /**
+   * A spell rank: the first usable slot or use at that rank.
+   * @this {ArcHud}
+   */
   static #onSetLevel(event, target) {
     if (target.dataset.disabled) return;
     const rank = Number(target.dataset.level);
@@ -1383,6 +1432,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onUseComposer(event) {
     const composer = this.state.composer;
     composer.rulesOpen = false;
@@ -1439,7 +1489,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.#rollDamageInto(holder, action, picks, degree === "cs" ? "critical" : "damage");
   }
 
-  /** Damage (or Critical) by hand: after a miss the GM overrules, a Strike with no target, or the other roll. */
+  /**
+   * Damage (or Critical) by hand: after a miss the GM overrules, a Strike with no target, or the other roll.
+   * @this {ArcHud}
+   */
   static async #onRollDamage(event, target) {
     const composer = this.state.composer;
     const action = this.#action(composer.actionId);
@@ -1452,6 +1505,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
    * Apply the rolled damage to one creature, as PF2e's chat card buttons do: the whole roll (with the creature's
    * resistances and weaknesses), a basic save's share of it, or −1 for healing. The GM, or a player on their own
    * creature, applies it here; for any other creature a player's click asks the GM to apply the damage message.
+   * @this {ArcHud}
    */
   static async #onApplyDamage(event, target) {
     event?.stopPropagation?.();
@@ -1521,7 +1575,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       { duration: selector === ".ah-inc-flag" ? 140 : 200, easing: "cubic-bezier(0.5, 0, 0.8, 0.5)", fill: "forwards" }).finished.catch(() => {});
   }
 
-  /** The flag: it slides back under the portrait and the card slides out in its place. */
+  /**
+   * The flag: it slides back under the portrait and the card slides out in its place.
+   * @this {ArcHud}
+   */
   static async #onOpenIncoming(event, target) {
     event?.stopPropagation?.();
     const id = target.dataset.id;
@@ -1542,19 +1599,26 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return true;
   }
 
+  /** @this {ArcHud} */
   static async #onCloseIncoming(event) {
     event?.stopPropagation?.();
     await this.closeIncoming();
   }
 
-  /** Shield Block for the hit on the card: the next Damage, Half or Double goes through the raised shield. */
+  /**
+   * Shield Block for the hit on the card: the next Damage, Half or Double goes through the raised shield.
+   * @this {ArcHud}
+   */
   static #onToggleIncomingBlock(event) {
     event?.stopPropagation?.();
     this.state.incomingBlock = !this.state.incomingBlock;
     this.render({ parts: ["hero"] });
   }
 
-  /** Damage, Half or Double on the card: it slides back under the portrait and PF2e applies the hit. */
+  /**
+   * Damage, Half or Double on the card: it slides back under the portrait and PF2e applies the hit.
+   * @this {ArcHud}
+   */
   static async #onApplyIncoming(event, target) {
     event?.stopPropagation?.();
     const id = this.state.incomingId;
@@ -1583,6 +1647,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   /**
    * The result card's Hero Point button: PF2e's Hero Point reroll of the Strike or check. The new result replaces the
    * old one on the card; it isn't another action, so it spends nothing and doesn't move MAP.
+   * @this {ArcHud}
    */
   static async #onHeroReroll(event) {
     event?.stopPropagation?.();
@@ -1606,7 +1671,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "hero", "target"] });
   }
 
-  /** A weapon's ability (a PF2e roll-option toggle). Switching on an activation spends its actions. */
+  /**
+   * A weapon's ability (a PF2e roll-option toggle). Switching on an activation spends its actions.
+   * @this {ArcHud}
+   */
   static async #onToggleOption(event, target) {
     const { domain, option, itemId } = target.dataset;
     const action = this.#action(this.state.composer.actionId);
@@ -1622,7 +1690,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "rail"] });
   }
 
-  /** Place the spell's area (a v14 Template Region), then target the creatures inside it. */
+  /**
+   * Place the spell's area (a v14 Template Region), then target the creatures inside it.
+   * @this {ArcHud}
+   */
   static async #onPlaceArea() {
     const composer = this.state.composer;
     const action = this.#action(composer.actionId);
@@ -1639,6 +1710,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "target"] });
   }
 
+  /** @this {ArcHud} */
   static async #onRemoveArea() {
     const area = this.state.composer.area;
     const region = area?.regionId ? canvas?.scene?.regions?.get?.(area.regionId) : null;
@@ -1647,6 +1719,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "target"] });
   }
 
+  /** @this {ArcHud} */
   static async #onRollSpellDamage() {
     const composer = this.state.composer;
     const action = this.#action(composer.actionId);
@@ -1659,7 +1732,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** A target card's save: the GM (or its owner) rolls it if it hasn't been rolled; after that a click corrects it. */
+  /**
+   * A target card's save: the GM (or its owner) rolls it if it hasn't been rolled; after that a click corrects it.
+   * @this {ArcHud}
+   */
   static async #onSaveCycle(event, target) {
     event?.stopPropagation?.();
     const composer = this.state.composer;
@@ -1681,18 +1757,23 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** One of several targets: the target column shows that creature. */
+  /**
+   * One of several targets: the target column shows that creature.
+   * @this {ArcHud}
+   */
   static #onFocusTarget(event, target) {
     const id = target.dataset.tokenId;
     this.state.focusTokenId = this.state.focusTokenId === id && !this.#context?.composer?.out?.cards?.length ? null : id;
     this.render({ parts: ["main", "target"] });
   }
 
+  /** @this {ArcHud} */
   static #onUnfocusTarget() {
     this.state.focusTokenId = null;
     this.render({ parts: ["main", "target"] });
   }
 
+  /** @this {ArcHud} */
   static async #onClearTargets() {
     await targetTokens([]);
     this.state.focusTokenId = null;
@@ -1701,6 +1782,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* --------- the hero's sidebar: Perception, class DC and the spellcasting check ----------. */
 
+  /** @this {ArcHud} */
   static async #onRollPerception(event, target) {
     const secret = Boolean(target.dataset.secret);
     await this.actor?.perception?.roll?.({ event: composerEvent({ secret }), ...(secret ? { rollMode: "blindroll" } : {}) });
@@ -1708,6 +1790,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* --------- dying: the recovery check, with its result applied, and Heroic Recovery ----------. */
 
+  /** @this {ArcHud} */
   static async #onRollRecovery() {
     const actor = this.actor;
     const before = dyingState(actor);
@@ -1727,6 +1810,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["hero", "main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onHeroicRecovery() {
     const actor = this.actor;
     const points = heroPoints(actor)?.value ?? 0;
@@ -1745,17 +1829,20 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["hero", "main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onRollClassDC() {
     const statistic = this.actor?.classDC ?? Object.values(this.actor?.classDCs ?? {})[0];
     await (statistic?.check?.roll ?? statistic?.roll)?.call(statistic?.check ?? statistic, { event: composerEvent() });
   }
 
+  /** @this {ArcHud} */
   static async #onRollSpellCheck(event, target) {
     const entry = this.actor?.spellcasting?.get?.(target.dataset.entryId) ?? [...(this.actor?.spellcasting ?? [])].find(candidate => candidate?.statistic);
     const statistic = entry?.statistic;
     await (statistic?.check?.roll ?? statistic?.roll)?.call(statistic?.check ?? statistic, { event: composerEvent() });
   }
 
+  /** @this {ArcHud} */
   static async #onAddToPlan() {
     const id = this.#context?.composer?.actionId ?? this.state.composer.actionId;
     await prepareHudAction(this.actor, id, this.#picks(), this.state.targetTokens ?? []);
@@ -1763,16 +1850,19 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "rail"] });
   }
 
+  /** @this {ArcHud} */
   static #onHold() {
     this.state.composer.holding = true;
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onCancelHold() {
     this.state.composer.holding = false;
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onConfirmHold() {
     const composer = this.state.composer;
     const action = this.#action(this.#context?.composer?.actionId ?? composer.actionId);
@@ -1784,12 +1874,14 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["rail"] });
   }
 
+  /** @this {ArcHud} */
   static async #onFireHeld(event, target) {
     const result = await fireHeldAction(this.actor, target.dataset.heldId, { targetToken: this.#targetToken(), event });
     if (!result?.success && result?.reason) ui.notifications.warn(result.reason);
     this.render({ parts: ["main", "rail", "hero"] });
   }
 
+  /** @this {ArcHud} */
   static async #onDropHeld(event, target) {
     await dropHeldAction(this.actor, target.dataset.heldId);
     this.render({ parts: ["main", "rail"] });
@@ -1866,6 +1958,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#cardKeep = { part: section.dataset.applicationPart ?? (subject === "target" ? "target" : "hero"), id };
   }
 
+  /** @this {ArcHud} */
   static #onOpenConditions(event, target) {
     const subject = target.dataset.subject || "self";
     this.#hideConditionCard();
@@ -1874,6 +1967,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#openComposer({ kind: "conditions", subject, tokenId: token?.id ?? "", conditionId: target.dataset.conditionId ?? "" });
   }
 
+  /** @this {ArcHud} */
   static async #onCondStep(event, target) {
     const actor = this.#conditionActor(target.dataset.subject);
     const item = actor?.items?.get?.(target.dataset.conditionId);
@@ -1883,6 +1977,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
+  /** @this {ArcHud} */
   static async #onCondRemove(event, target) {
     const actor = this.#conditionActor(target.dataset.subject);
     const item = actor?.items?.get?.(target.dataset.conditionId);
@@ -1892,6 +1987,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
+  /** @this {ArcHud} */
   static async #onCondAdd(event, target) {
     const actor = this.#conditionActor(target.dataset.subject);
     const slug = this.element?.querySelector("[data-hud-addcond]")?.value;
@@ -1900,6 +1996,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
+  /** @this {ArcHud} */
   static async #onCondChat(event, target) {
     const item = this.#conditionActor(target.dataset.subject)?.items?.get?.(target.dataset.conditionId);
     await item?.toMessage?.();
@@ -1907,12 +2004,14 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ---------- plan, history, held ---------- */
 
+  /** @this {ArcHud} */
   static #onOpenList(event, target) {
     const kind = target.dataset.list;
     if (this.state.mid === "composer" && this.state.composer.kind === kind) return this.#closeComposer();
     this.#openComposer({ kind });
   }
 
+  /** @this {ArcHud} */
   static #onSelectHistory(event, target) {
     const selection = new Set(this.state.composer.historySelection);
     const index = target.dataset.index;
@@ -1921,21 +2020,33 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onUndoTo(event, target) {
     const result = await undoHudActionsThrough(this.actor, target.dataset.index);
     if (!result.success) ui.notifications.warn(result.reason);
+    ArcHud.#noteRevertedDamage(result.reverted);
     this.render({ parts: ["main", "hero", "rail"] });
   }
 
+  /** @this {ArcHud} */
   static async #onUndoLast() {
     if (this.state.composer) this.state.composer.endMenu = false;
     const result = await undoLastHudAction(this.actor);
     if (result.success) ui.notifications.info(game.i18n.format("ARCHUD.Notifications.ActionNameWasUndone", { actionName: result.actionName }));
     else ui.notifications.warn(result.reason);
+    ArcHud.#noteRevertedDamage(result.reverted);
     this.render({ parts: ["main", "hero", "rail"] });
   }
 
-  /** The macro's Run: as clicking it on the hotbar would, for this character; the composer closes so its steps show on the HUD. */
+  /** The creatures an undo took damage back from. */
+  static #noteRevertedDamage(names) {
+    if (names?.length) ui.notifications.info(game.i18n.format("ARCHUD.Notifications.DamageUndone", { names: names.join(", ") }));
+  }
+
+  /**
+   * The macro's Run: as clicking it on the hotbar would, for this character; the composer closes so its steps show on the HUD.
+   * @this {ArcHud}
+   */
   static async #onRunMacro(event) {
     const id = this.state.composer.macroId;
     const action = this.#action(`macro:${id}`);
@@ -1945,7 +2056,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return macro?.execute?.({ actor: this.actor, token: this.actor?.getActiveTokens?.()?.[0] ?? null });
   }
 
-  /** The macro's Sheet: Foundry's own macro window (name, picture, script). */
+  /**
+   * The macro's Sheet: Foundry's own macro window (name, picture, script).
+   * @this {ArcHud}
+   */
   static #onEditMacro() {
     game.macros?.get?.(this.state.composer.macroId)?.sheet?.render?.(true);
   }
@@ -1962,7 +2076,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.state.composer.kind === "macro" ? this.state.composer.macroEdit ?? null : null;
   }
 
-  /** Edit (the pen beside Sheet): the steps as a draft; Save writes them, Cancel (or the pen again) drops them. */
+  /**
+   * Edit (the pen beside Sheet): the steps as a draft; Save writes them, Cancel (or the pen again) drops them.
+   * @this {ArcHud}
+   */
   static #onMacroEdit() {
     const composer = this.state.composer;
     if (composer.macroEdit) return ArcHud.#onMacroCancel.call(this);
@@ -1972,11 +2089,13 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onMacroCancel() {
     this.state.composer.macroEdit = null;
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onMacroSave() {
     const composer = this.state.composer;
     const edit = composer.macroEdit;
@@ -1987,7 +2106,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "rail"] });
   }
 
-  /** A step clicked: its choices open beside the list; clicking it again goes back to the table. */
+  /**
+   * A step clicked: its choices open beside the list; clicking it again goes back to the table.
+   * @this {ArcHud}
+   */
   static #onMacroPick(event, target) {
     const edit = this.#macroEditState();
     if (!edit || Date.now() - this.#mcDraggedAt < 400) return;
@@ -1998,6 +2120,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onMacroRemove(event, target) {
     const edit = this.#macroEditState();
     if (!edit) return;
@@ -2008,6 +2131,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onMacroNew() {
     const edit = this.#macroEditState();
     if (!edit) return;
@@ -2016,6 +2140,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onMacroKind(event, target) {
     const edit = this.#macroEditState();
     if (!edit) return;
@@ -2023,7 +2148,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** New: the action clicked joins the end with the choices it was last used with, and opens. */
+  /**
+   * New: the action clicked joins the end with the choices it was last used with, and opens.
+   * @this {ArcHud}
+   */
   static #onMacroAdd(event, target) {
     const edit = this.#macroEditState();
     const action = this.#action(target.dataset.actionId);
@@ -2035,7 +2163,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** Move a step (what a drag ends in; data-from / data-to). */
+  /**
+   * Move a step (what a drag ends in; data-from / data-to).
+   * @this {ArcHud}
+   */
   static #onMacroMove(event, target) {
     const edit = this.#macroEditState();
     if (!edit) return;
@@ -2126,7 +2257,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     window.addEventListener("pointercancel", up);
   }
 
-  /** The picked steps as a Foundry macro: in your macros and on the hotbar. */
+  /**
+   * The picked steps as a Foundry macro: in your macros and on the hotbar.
+   * @this {ArcHud}
+   */
   static async #onSaveMacro() {
     const history = getHudUndoHistory(this.actor);
     const chosen = this.state.composer.historySelection.map(Number).sort((a, b) => a - b).map(index => history[index]).filter(record => record?.actionId);
@@ -2140,20 +2274,24 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "rail"] });
   }
 
+  /** @this {ArcHud} */
   static async #onRemovePlanned(event, target) {
     await removePreparedHudAction(this.actor, target.dataset.plannedId);
     this.render({ parts: ["main", "rail"] });
   }
 
+  /** @this {ArcHud} */
   static async #onClearPlan() {
     for (const entry of this.#context?.planned ?? []) await removePreparedHudAction(this.actor, entry.id);
     this.render({ parts: ["main", "rail"] });
   }
 
+  /** @this {ArcHud} */
   static async #onRunPlan(event) {
     for (const entry of [...(this.#context?.planned ?? [])]) {
       const result = await executeHudAction(this.actor, entry.actionId, { selections: entry.selections, targetToken: this.#targetToken(), event });
       if (!result.success) break;
+      await rollDamageAfterStrike(this.actor, result.action, result, entry.selections ?? {});
       await removePreparedHudAction(this.actor, entry.id);
     }
     this.render({ parts: ["main", "hero", "rail"] });
@@ -2167,6 +2305,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   #crLanding = "";
   #crGoHold = 0;
 
+  /** @this {ArcHud} */
   static #onCrCat(event, target) {
     const cat = target.dataset.cat;
     if (!cat || cat === this.state.cat) return;
@@ -2181,6 +2320,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
    * category if the list shows another one, past a search that hides it, scrolled into view with its text open — and
    * nothing is used. The Strike button that takes the suggestion's place ignores clicks for a moment, so a double-click
    * on the suggestion doesn't roll it.
+   * @this {ArcHud}
    */
   static #onCrPick(event, target) {
     const id = target?.dataset?.rowId ?? "";
@@ -2199,18 +2339,23 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** The composer's End turn caret (out of actions): Undo last, and the action that can't be used. */
+  /**
+   * The composer's End turn caret (out of actions): Undo last, and the action that can't be used.
+   * @this {ArcHud}
+   */
   static #onEndMenu() {
     if (!this.state.composer) return;
     this.state.composer.endMenu = !this.state.composer.endMenu;
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static #onCrMenu() {
     this.state.menuOpen = !this.state.menuOpen;
     this.render({ parts: ["main"] });
   }
 
+  /** @this {ArcHud} */
   static async #onCrMenuPick(event, target) {
     const pick = target.dataset.pick;
     this.state.menuOpen = false;
@@ -2222,7 +2367,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main"] });
   }
 
-  /** The footer's button: Strike the picked row (damage follows a hit by itself), or use the picked ability. */
+  /**
+   * The footer's button: Strike the picked row (damage follows a hit by itself), or use the picked ability.
+   * @this {ArcHud}
+   */
   static async #onCrGo() {
     const row = this.#context?.creature?.rowsById?.[this.state.pick];
     if (!row || Date.now() < this.#crGoHold) return;
@@ -2290,7 +2438,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (await this.#rollDamageInto(holder, action, {}, kind)) { holder.applied = {}; this.state.crOut = holder; this.#crPicked = true; }
   }
 
-  /** The recharge pill: the GM says it's back now (a re-enabler the HUD didn't catch). */
+  /**
+   * The recharge pill: the GM says it's back now (a re-enabler the HUD didn't catch).
+   * @this {ArcHud}
+   */
   static async #onCrReady(event, target) {
     event?.stopPropagation?.();
     await clearRecharge(this.actor, target.dataset.itemId);
@@ -2304,6 +2455,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "target"] });
   }
 
+  /** @this {ArcHud} */
   static async #onCrFact(event, target) {
     event?.stopPropagation?.();
     if (!game.user.isGM) return;
@@ -2311,25 +2463,30 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "target"] });
   }
 
+  /** @this {ArcHud} */
   static #onCrFactsAll(event, target) {
     return this.#creatureFacts(["level", "ac", "fortitude", "reflex", "will", "hp", "weaknesses", "resistances", "immunities"], target.dataset.on === "1");
   }
 
+  /** @this {ArcHud} */
   static #onCrFactsGroup(event, target) {
     const facts = target.dataset.group === "defenses" ? ["ac", "fortitude", "reflex", "will"] : ["hp", "weaknesses", "resistances", "immunities"];
     return this.#creatureFacts(facts, target.dataset.on === "1");
   }
 
+  /** @this {ArcHud} */
   static #onCrSheet() {
     this.actor?.sheet?.render(true);
   }
 
+  /** @this {ArcHud} */
   static #onCrItem(event, target) {
     this.actor?.items?.get?.(target.dataset.itemId)?.sheet?.render(true);
   }
 
   /* ---------- turn ---------- */
 
+  /** @this {ArcHud} */
   static async #onEndTurn() {
     if (this.state.composer) this.state.composer.endMenu = false;
     const combat = game.combat;
@@ -2338,6 +2495,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "rail"] });
   }
 
+  /** @this {ArcHud} */
   static async #onUndoEndTurn() {
     if (game.user.isGM) await game.combat?.previousTurn();
     this.render({ parts: ["main", "rail"] });
@@ -2345,11 +2503,13 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ---------- right: target and shortcuts ---------- */
 
+  /** @this {ArcHud} */
   static #onOpenTarget() {
     if (this.state.mid === "composer" && this.state.composer.kind === "defenses" && this.state.composer.subject === "target") return this.#closeComposer();
     this.#openComposer({ kind: "defenses", subject: "target" });
   }
 
+  /** @this {ArcHud} */
   static #onSetRtab(event, target) {
     const rtab = target.dataset.rtab === "chat" ? "chat" : "target";
     if (rtab === "target" && this.state.rtab !== "chat") return ArcHud.#onOpenTarget.call(this);
@@ -2360,29 +2520,35 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["target", "rail"] });
   }
 
+  /** @this {ArcHud} */
   static #onToggleChatCard(event, target) {
     const id = target.dataset.messageId ?? "";
     this.state.chatOpenId = this.state.chatOpenId === id ? "" : id;
     this.render({ parts: ["target"] });
   }
 
+  /** @this {ArcHud} */
   static #onChatFullCard(event, target) {
     openFullCard(target.dataset.messageId);
   }
 
+  /** @this {ArcHud} */
   static async #onSendChat() {
     await this.#sendChat();
   }
 
+  /** @this {ArcHud} */
   static async #onSetMessageMode(event, target) {
     await setMessageMode(target.dataset.mode);
     this.render({ parts: ["rail"] });
   }
 
+  /** @this {ArcHud} */
   static #onExportChat() {
     exportChatLog();
   }
 
+  /** @this {ArcHud} */
   static async #onClearChat() {
     await clearChatLog();
   }
@@ -2402,6 +2568,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.state.rtab !== "chat" && !message.isAuthor) this.state.unread = Math.min(99, (this.state.unread || 0) + 1);
   }
 
+  /** @this {ArcHud} */
   static #onRecall() {
     const id = this.#context?.shortcuts?.recall;
     const action = id ? this.#action(id) : null;
@@ -2409,12 +2576,16 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#openComposer({ kind: "action", actionId: action.id });
   }
 
-  /** "Intel": the target's defenses as the party knows them (and the GM's reveal switches). */
+  /**
+   * "Intel": the target's defenses as the party knows them (and the GM's reveal switches).
+   * @this {ArcHud}
+   */
   static #onScan() {
     if (!this.#context?.shortcuts?.scan) return ui.notifications.warn(game.i18n.localize("ARCHUD.ActionHud.Shortcuts.NoScan"));
     ArcHud.#onOpenTarget.call(this);
   }
 
+  /** @this {ArcHud} */
   static async #onResetIntel() {
     const actor = this.#intelActor();
     if (!actor || !game.user.isGM) return;
@@ -2422,15 +2593,18 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["main", "target"] });
   }
 
+  /** @this {ArcHud} */
   static #onTargetMember(event, target) {
     const token = game.actors.get(target.dataset.memberId)?.getActiveTokens?.()[0];
     token?.setTarget?.(!token.isTargeted, { releaseOthers: true });
   }
 
+  /** @this {ArcHud} */
   static #onOpenSheet(event, target) {
     game.actors.get(target.dataset.memberId)?.sheet?.render(true);
   }
 
+  /** @this {ArcHud} */
   static async #onRollSave(event, target) {
     const request = this.state.requestedSave;
     const statistic = this.actor.saves?.[target.dataset.save];

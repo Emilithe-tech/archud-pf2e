@@ -203,6 +203,13 @@ export async function revived(actor) {
   if (actor.getFlag?.(MODULE_ID, "dyingRise")) await actor.unsetFlag?.(MODULE_ID, "dyingRise");
 }
 
+/** The hit that dropped them was undone (PF2e's undoDamage): dying and unconscious go, and wounded stays as it was. */
+export async function knockoutUndone(actor) {
+  if (dyingState(actor)) await actor.decreaseCondition?.("dying", { forceRemove: true });
+  if (actor.hasCondition?.("unconscious")) await actor.decreaseCondition?.("unconscious", { forceRemove: true });
+  if (actor.getFlag?.(MODULE_ID, "dyingRise")) await actor.unsetFlag?.(MODULE_ID, "dyingRise");
+}
+
 /** HP before an update, kept in the update's options (only the client making the change acts on it). */
 function onPreUpdate(actor, changes, options, userId) {
   if (userId !== globalThis.game?.user?.id || !dyingRules(actor)) return;
@@ -223,7 +230,7 @@ async function onUpdate(actor, changes, options, userId) {
     // massive damage (twice your maximum HP) kills outright: PF2e says so in its message
     if (number(options.damageTaken) >= hp.max * 2) return;
     await knockedOut(actor, info);
-  } else if (before <= 0 && hp.value > 0) await revived(actor);
+  } else if (before <= 0 && hp.value > 0) await (options.damageUndo ? knockoutUndone(actor) : revived(actor));
 }
 
 /** Wraps PF2e's applyDamage to know what the damage was, and to catch damage at 0 HP (which changes no HP). */

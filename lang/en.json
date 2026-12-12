@@ -706,7 +706,8 @@
     },
     "Notifications": {
       "NameIsPreparedForYourTurn": "{name} is prepared for your turn.",
-      "ActionNameWasUndone": "{actionName} was undone."
+      "ActionNameWasUndone": "{actionName} was undone.",
+      "DamageUndone": "Damage undone: {names}."
     },
     "Explore": {
       "Exploring": "Exploring",

@@ -35,6 +35,12 @@ export function composerModifiers(selections = {}) {
 
 const rollTwiceOf = selections => ["keep-higher", "keep-lower"].includes(selections?.twice) ? selections.twice : undefined;
 
+/** The item an action comes from (the weapon, the spell, the ability), for linking its damage rolls to it. */
+function originOf(actor, action) {
+  const item = action?.kind === "strike" ? findStrike(actor, action)?.item : actor?.items?.get?.(action?.itemId ?? action?.spellId ?? "");
+  return item?.uuid ?? "";
+}
+
 export function findStrike(actor, action) {
   const strikes = strikesOf(actor);
   return strikes.find(strike => strike.item?.id === action?.itemId && strike.slug === action?.strikeSlug)
@@ -287,7 +293,9 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
       item: action.kind === "strike" ? action.name : "", img: action.img ?? "", partOf: settled.covered,
       spent: { actions: cost?.type === "action" ? Math.max(0, Number(cost.actions) || 0) : 0, reaction: cost?.type === "reaction" },
       attack, penalty: attack ? (Number.isFinite(outcome.penalty) ? outcome.penalty : [0, -5, -10][mapIndex(economy)]) : 0,
-      result: rollResult(outcome, Boolean(picks?.secret))
+      result: rollResult(outcome, Boolean(picks?.secret)),
+      messageId: outcome.message?.id ?? "",
+      origin: outcome.message?.flags?.pf2e?.origin?.uuid ?? originOf(actor, action)
     };
     // A Reload or a weapon action (Draw, Sheathe…) is the strike's id with a choice: kept, so a macro made from this
     // history does that and not a Strike.

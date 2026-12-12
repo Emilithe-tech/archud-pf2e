@@ -1,10 +1,11 @@
 /**
- * Economy-only undo. Each record stores the turn economy (actions, reactions,
- * attacks taken for MAP) from before an action or a movement. Undoing restores
- * that economy and, for movement, reverts the token's recorded move. It never
- * edits the character sheet, items or effects, and chat cards stay as posted.
+ * Undo for the HUD's turn. Each record stores the turn economy (actions, reactions, attacks taken for MAP) from before an
+ * action or a movement. Undoing restores that economy; for movement it reverts the token's recorded move; for an action
+ * it takes back the damage the action's rolls did (PF2e's undoDamage, through the GM for creatures the player doesn't
+ * own) and any of its hits still waiting on a creature. Chat cards stay as posted; a reverted damage card is marked so.
  */
 import { MODULE_ID } from "./constants.mjs";
+import { damageRolledFor, undoDamage } from "./damage-relay.mjs";
 import { bundleEnv } from "./pf2e.mjs";
 import { bundleAttacks, bundleSpent, storedBundle, takeCredit } from "./bundles.mjs";
 import { canUpdateCombatant, combatantForActor, economySnapshot, getCombatEconomy, isActiveCombatant, movementActionCost, movementDistanceForHistory, turnMovementHistory } from "./economy.mjs";
@@ -93,6 +94,20 @@ export async function recordHudMovement(token, movement, user, combat = globalTh
   return true;
 }
 
+/** The damage an undone action's rolls did: rolled from its own roll on (or from when it was taken), from its item. */
+async function undoRecordDamage(actor, record) {
+  const roll = record.messageId ? globalThis.game?.messages?.get?.(record.messageId) : null;
+  const since = Number(roll?.timestamp) || Number(record.createdAt) || 0;
+  const damage = since ? damageRolledFor(actor, { since, origin: record.origin ?? "" }) : [];
+  if (!damage.length) return [];
+  try {
+    return await undoDamage(damage.map(message => message.id));
+  } catch (error) {
+    console.error(`${MODULE_ID} | Couldn't take back the undone action's damage`, error);
+    return [];
+  }
+}
+
 async function resolveToken(uuid, fallback) {
   if (!uuid) return fallback ?? null;
   const resolved = globalThis.fromUuidSync?.(uuid) ?? await globalThis.fromUuid?.(uuid);
@@ -117,7 +132,8 @@ export async function undoLastHudAction(actor, combat = globalThis.game?.combat)
     await combatant.update(changes);
     const itemId = String(record.actionId ?? "").startsWith("item:") ? record.actionId.slice(5) : "";
     if (itemId && actor?.flags?.[MODULE_ID]?.recharge?.[itemId] && actor.isOwner) await actor.unsetFlag(MODULE_ID, `recharge.${itemId}`);
-    return { success: true, actionName: record.actionName, type: record.type, remaining: remaining.length };
+    const reverted = record.type === "action" ? await undoRecordDamage(actor, record) : [];
+    return { success: true, actionName: record.actionName, type: record.type, remaining: remaining.length, reverted };
   } catch (error) {
     console.error(`${MODULE_ID} | Could not undo the last HUD action`, error);
     return { success: false, reason: "The last action could not be undone.", error };
@@ -133,12 +149,14 @@ export async function undoHudActionsThrough(actor, historyIndex, combat = global
   }
   const selected = history[targetIndex];
   const undone = [];
+  const reverted = new Set();
   for (let index = history.length - 1; index >= targetIndex; index -= 1) {
     const result = await undoLastHudAction(actor, combat);
     if (!result.success) {
-      return { ...result, partial: undone.length > 0, undone, reason: undone.length ? `${result.reason} ${undone.length} newer entries were already undone.` : result.reason };
+      return { ...result, partial: undone.length > 0, undone, reverted: [...reverted], reason: undone.length ? `${result.reason} ${undone.length} newer entries were already undone.` : result.reason };
     }
     undone.push(result.actionName);
+    for (const name of result.reverted ?? []) reverted.add(name);
   }
-  return { success: true, actionName: selected.actionName, count: undone.length, undone, remaining: targetIndex };
+  return { success: true, actionName: selected.actionName, count: undone.length, undone, reverted: [...reverted], remaining: targetIndex };
 }
