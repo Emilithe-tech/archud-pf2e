@@ -11,7 +11,7 @@ import { isLeadWindow } from "./windows.mjs";
 import { damageRolledFor, undoDamage } from "./damage-relay.mjs";
 import { bundleEnv } from "./pf2e.mjs";
 import { bundleAttacks, bundleSpent, storedBundle, takeCredit } from "./bundles.mjs";
-import { canUpdateCombatant, combatantForActor, economySnapshot, getCombatEconomy, isActiveCombatant, movementActionCost, movementDistanceForHistory, turnMovementHistory } from "./economy.mjs";
+import { canUpdateCombatant, combatantForActor, economySnapshot, getCombatEconomy, isActiveCombatant, movementActionCost, movementDistanceForHistory, turnMovementHistory, uncommandCompanion } from "./economy.mjs";
 
 const MAX_HISTORY = 20;
 
@@ -136,6 +136,7 @@ export async function undoLastHudAction(actor, combat = globalThis.game?.combat)
     const itemId = String(record.actionId ?? "").startsWith("item:") ? record.actionId.slice(5) : "";
     if (itemId && actor?.flags?.[MODULE_ID]?.recharge?.[itemId] && actor.isOwner) await actor.unsetFlag(MODULE_ID, `recharge.${itemId}`);
     const reverted = record.type === "action" ? await undoRecordDamage(actor, record) : [];
+    await takeBackCommand(record);
     return { success: true, actionName: record.actionName, type: record.type, remaining: remaining.length, reverted };
   } catch (error) {
     console.error(`${MODULE_ID} | Could not undo the last HUD action`, error);
@@ -144,6 +145,17 @@ export async function undoLastHudAction(actor, combat = globalThis.game?.combat)
 }
 
 const count = value => Math.max(0, Math.floor(Number(value) || 0));
+
+/** A Command given back takes the minion's commanded actions with it. */
+async function takeBackCommand(record) {
+  if (!record?.command) return;
+  const companion = globalThis.fromUuidSync?.(record.command) ?? null;
+  try {
+    if (companion) await uncommandCompanion(companion);
+  } catch (error) {
+    console.warn(`${MODULE_ID} | Couldn't take back the command`, error);
+  }
+}
 
 /** Whether this window gives back an action whose card was deleted: the active GM's leading window, else the action's user's. */
 export function restoresHere(record, combatant, { game = globalThis.game, lead = isLeadWindow } = {}) {
@@ -201,6 +213,7 @@ export async function restoreDeletedAction(message, options = {}, { combats = gl
   const actor = combatant.actor;
   const itemId = String(record.actionId ?? "").startsWith("item:") ? record.actionId.slice(5) : "";
   if (itemId && actor?.flags?.[MODULE_ID]?.recharge?.[itemId] && actor.isOwner) await actor.unsetFlag(MODULE_ID, `recharge.${itemId}`);
+  await takeBackCommand(record);
   return { actionName: record.actionName, actorId: record.actorId, newest: index === history.length - 1 };
 }
 

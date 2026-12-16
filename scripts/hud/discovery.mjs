@@ -123,6 +123,7 @@ function itemActions(actor) {
       img: item.img,
       itemId: item.id,
       itemUuid: item.uuid,
+      slug: String(item.slug ?? item.system?.slug ?? ""),
       cost: normalizeCost(cost),
       traits: list(item.system?.traits?.value),
       category: item.system?.category ?? item.type,

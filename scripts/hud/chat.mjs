@@ -4,6 +4,7 @@
  * types.
  */
 import { MODULE_ID, number } from "./constants.mjs";
+import { playersCanSeeName, visibleName } from "./pf2e.mjs";
 
 export const CHAT_MIN_HEIGHT = 182;
 const CHAT_MAX_HEIGHT = 760;
@@ -90,6 +91,20 @@ function htmlText(html, key = "") {
   return text;
 }
 
+/** A card's text as this user may read it: a hidden creature's name in PF2e's damage line reads as PF2e shows it to players. */
+function cardText(message) {
+  const key = `${message.id}:${message._stats?.modifiedTime ?? ""}`;
+  const token = message.token ?? null;
+  if (!token || globalThis.game?.user?.isGM || playersCanSeeName(token)) return htmlText(message.content, key);
+  let html = String(message.content ?? "");
+  try {
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    for (const element of parsed.querySelectorAll(".target-name")) element.textContent = L("PF2E.Actor.ApplyDamage.TheTarget");
+    html = parsed.body?.innerHTML ?? html;
+  } catch { /* the plain text below still drops the markup */ }
+  return htmlText(html, `${key}:hidden`);
+}
+
 /** The card's heading: the first <h4>/<strong> of PF2e's flavor, or its first words. */
 function flavorTitle(message) {
   const flavor = String(message.flavor ?? "");
@@ -152,7 +167,7 @@ function pf2eEntry(message, context, base) {
   if (target) details.push({ label: L("ARCHUD.ActionHud.Chat.Target"), text: target, note: "" });
   if (context.dc?.value && (globalThis.game?.user?.isGM || globalThis.game?.pf2e?.settings?.metagame?.dcs)) details.push({ label: "DC", text: String(context.dc.value), note: "" });
   const text = context.type === "damage-taken" || context.type === "spell-cast" || context.type === "self-effect"
-    ? htmlText(message.content, `${message.id}:${message._stats?.modifiedTime ?? ""}`)
+    ? cardText(message)
     : target ? F("ARCHUD.ActionHud.Chat.Toward", { names: target }) : roll ? "" : htmlText(message.content);
   return {
     ...base, kind: "card", icon: look.icon, tone: look.tone,
@@ -177,9 +192,17 @@ function rollEntry(message, base) {
   };
 }
 
+/** Who a message is from, by the name this user may see: a hidden NPC's message reads "Unknown Creature". */
+function speakerName(message) {
+  const alias = String(message.alias ?? message.speaker?.alias ?? message.author?.name ?? "");
+  const speaker = message.speaker ?? {};
+  const token = speaker.token ? globalThis.game?.scenes?.get?.(speaker.scene)?.tokens?.get?.(speaker.token) ?? null : null;
+  return token ? visibleName(token, alias) : alias;
+}
+
 export function chatEntry(message) {
   if (!message || message.visible === false) return null;
-  const alias = String(message.alias ?? message.speaker?.alias ?? message.author?.name ?? "");
+  const alias = speakerName(message);
   const author = String(message.author?.name ?? "");
   const whisper = Array.isArray(message.whisper) ? message.whisper.length > 0 : Boolean(message.whisper?.size);
   const base = { id: message.id, alias, time: ago(message.timestamp), whisper, open: false };

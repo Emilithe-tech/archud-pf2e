@@ -10,8 +10,8 @@ function uniqueStrings(values, limit = 60) {
   return [...new Set((Array.isArray(values) ? values : []).map(value => String(value ?? "").trim()).filter(Boolean))].slice(0, limit);
 }
 
-/** Per-roll choices (fortune, a bonus, a secret roll) apply once and are never remembered. */
-const ONE_OFF = new Set(["twice", "bonus", "secret", "aux", "auxSelection", "reload"]);
+/** Per-roll choices (fortune, a bonus, a secret roll) and the creature a command goes to apply once and are never remembered. */
+const ONE_OFF = new Set(["twice", "bonus", "secret", "aux", "auxSelection", "reload", "companion"]);
 
 /** Remembered composer choices without the one-off ones (older saves may still hold them). */
 /** A Strike's Multi-attack step follows the turn's MAP, so it's never remembered either. */

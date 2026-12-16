@@ -26,7 +26,7 @@ const isMacro = action => action?.kind === "macro" || String(action?.id ?? "").s
 /** The tab an action lives in. */
 export function hudTabOf(action) {
   if (isMacro(action)) return "macros";
-  if (action?.actorUuid) return "companions";
+  if (action?.actorUuid || action?.kind === "command") return "companions";
   switch (action?.kind) {
     case "strike": return "strikes";
     case "spell": return "spells";
@@ -42,6 +42,7 @@ export const ALL_CATS = Object.freeze(["strikes", "actions", "reactions", "basic
 export function allCatOf(action) {
   if (isMacro(action) || action?.actorUuid) return "";
   switch (action?.kind) {
+    case "command": return "actions";
     case "strike": return "strikes";
     case "spell": return "spells";
     case "consumable": return "items";
@@ -119,7 +120,9 @@ export function hudTabActions(actions, { tab = "favorites", timing = "all", favo
     const pinned = pins.map(id => actions.find(action => action.id === id)).filter(Boolean);
     const used = recent.map(id => actions.find(action => action.id === id)).filter(Boolean);
     const lately = used.length ? used : actions.filter(action => action.kind === "strike" && action.ready && action.canAttack !== false && !action.actorUuid);
-    inTab = favorite === "favorited" ? pinned : favorite === "recent" ? lately : [...pinned, ...lately];
+    // what's still to do this turn (commanding a companion) leads
+    const leads = actions.filter(action => action.lead);
+    inTab = favorite === "favorited" ? pinned : favorite === "recent" ? [...leads, ...lately] : [...leads, ...pinned, ...lately];
   } else inTab = actions.filter(action => hudTabOf(action) === tab);
   const spells = tab === "spells";
   const listed = [...new Map(inTab.map(action => [action.id, action])).values()]

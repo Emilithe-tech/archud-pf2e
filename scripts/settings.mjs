@@ -124,10 +124,29 @@ export function registerSettings() {
   });
   register("exploreBar", {
     name: "Out of combat: show the exploration bar",
-    hint: "While no combat is running, a bar at the bottom left with your character's portrait, HP, Sheet, Party, Treat Wounds and Rest, menus of checks, skills and downtime rolls, and your exploration activity. Foundry's player list hides while it shows.",
+    hint: "While no combat is running, a bar at the bottom left with your character's portrait, HP, Sheet, Party, Treat Wounds and Rest, menus of checks, skills and downtime rolls, and your exploration activity. The player list sits above it.",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: () => game.arcHud?.syncExplore?.()
   });
+
+  // The player list above the HUD and the exploration bar (player-list.mjs).
+  register("performanceStats", {
+    name: "Display performance information",
+    hint: "Each online user's ping and your framerate, in the player list above the HUD and the exploration bar.",
+    scope: "client", config: true, type: String,
+    choices: { both: "On", fps: "FPS only", ping: "Ping only", off: "Off" },
+    default: "both",
+    onChange: () => game.arcHud?.syncPlayerList?.()
+  });
+  register("playerList", {
+    name: "Display other users",
+    hint: "Who the player list above the HUD and the exploration bar shows: no one, the users online, or everyone. Its arrow shows everyone either way.",
+    scope: "client", config: true, type: String,
+    choices: { off: "Off", active: "Active only", all: "All" },
+    default: "active",
+    onChange: () => game.arcHud?.syncPlayerList?.()
+  });
+  register("playerListHidden", { scope: "client", config: false, type: Boolean, default: false, onChange: () => game.arcHud?.syncPlayerList?.() });
 
   register("intel", { scope: "world", config: false, type: Object, default: {}, onChange: refreshHud });
   register("healthBands", { scope: "world", config: false, type: Array, default: DEFAULT_HEALTH_BANDS.map(entry => ({ ...entry })) });

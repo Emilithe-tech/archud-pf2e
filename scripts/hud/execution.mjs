@@ -6,7 +6,8 @@ import { asHud } from "./sheet-sync.mjs";
 import { MODULE_ID, setting } from "./constants.mjs";
 import { chosenCastOption, evaluateActionAvailability, resolvedCost } from "./availability.mjs";
 import { discoverHudActions } from "./discovery.mjs";
-import { economyAfter, ensureCombatEconomy, mapIndex } from "./economy.mjs";
+import { commandCompanion, economyAfter, ensureCombatEconomy, mapIndex } from "./economy.mjs";
+import { commandLine, commandOrder, orderTrait } from "./companion-hud.mjs";
 import { bundleEnv, pf2eAction, strikesOf } from "./pf2e.mjs";
 import { recordRecentAction } from "./preferences.mjs";
 import { collectSpellData } from "./spells.mjs";
@@ -160,7 +161,53 @@ async function runItemAction(actor, action, { event }) {
   if (!item) return { ...cancelled, reason: "That ability is no longer on the sheet." };
   const roll = globalThis.game?.pf2e?.rollItemMacro;
   const output = typeof roll === "function" ? await roll(item.uuid, event) : await item.toMessage?.(event);
-  return output == null ? cancelled : { success: true, output };
+  if (output == null) return cancelled;
+  try {
+    await applySelfEffect(actor, item, output?.documentName === "ChatMessage" ? output : null);
+  } catch (error) {
+    console.warn(`${MODULE_ID} | ${item.name} was used, but its effect couldn't be applied`, error);
+  }
+  return { success: true, output };
+}
+
+/**
+ * Apply an action's self-applied effect (Raise a Shield's) the way the Apply Effect button on its chat card does, and
+ * mark the card as applied.
+ */
+export async function applySelfEffect(actor, item, message = null) {
+  const uuid = item?.system?.selfEffect?.uuid;
+  if (!actor || !uuid || !["action", "feat"].includes(item.type)) return false;
+  const effect = await globalThis.fromUuid?.(uuid);
+  if (effect?.type !== "effect") return false;
+  const valid = effect.constructor?.validTraits ?? {};
+  const traits = (item.system.traits?.value ?? []).filter(trait => trait in valid);
+  const token = message?.token ?? actor.getActiveTokens?.(true, true)?.[0]?.document ?? null;
+  const source = globalThis.foundry.utils.mergeObject(effect.toObject(), {
+    _id: null,
+    system: {
+      context: {
+        origin: { actor: actor.uuid, token: token?.uuid ?? null, item: item.uuid, spellcasting: null, rollOptions: item.getOriginData?.()?.rollOptions ?? [] },
+        target: { actor: actor.uuid, token: token?.uuid ?? null },
+        roll: null
+      },
+      traits: { value: traits }
+    }
+  });
+  await actor.createEmbeddedDocuments("Item", [source]);
+  if (message?.isOwner && typeof message.content === "string" && typeof document !== "undefined") {
+    const container = document.createElement("div");
+    container.innerHTML = message.content;
+    const button = container.querySelector("button[data-action=applyEffect], button[data-action=apply-effect]");
+    if (button) {
+      const span = document.createElement("span");
+      span.classList.add("effect-applied");
+      const anchor = effect.toAnchor?.({ attrs: { draggable: "true" } })?.outerHTML ?? effect.name;
+      span.innerHTML = globalThis.game?.i18n?.format?.("PF2E.Item.Ability.SelfAppliedEffect.Applied", { effect: anchor }) ?? anchor;
+      button.replaceWith(span);
+      await message.update({ content: container.innerHTML });
+    }
+  }
+  return true;
 }
 
 const RECALL_SKILLS = Object.freeze(["arcana", "crafting", "medicine", "nature", "occultism", "religion", "society"]);
@@ -200,9 +247,51 @@ async function runSystemAction(actor, action, { selections, event, targetToken, 
   else if (action.actionSlug === "recall-knowledge") options.statistic = defaultStatistic(statisticOptions(actor, action, targetToken?.actor))?.slug;
   if (selections.variant) options.variant = selections.variant;
   if (action.attack) options.multipleAttackPenalty = mapIndex(economy);
-  const output = await pf2e.use(options);
+  // PF2e rolls Recall Knowledge with no DC and leaves the target out of the check, so give it the creature's
+  // identification DC and mark the message with the target for the GM's reveal.
+  const untag = action.actionSlug === "recall-knowledge" && targetToken?.actor ? tagRecall(targetToken, recallDC(targetToken.actor, options.statistic, actor), options) : null;
+  let output;
+  try {
+    output = await pf2e.use(options);
+  } finally {
+    untag?.();
+  }
   if (Array.isArray(output) && output.length === 0 && (action.statistics?.length || action.attack)) return cancelled;
   return output === false || output === null ? cancelled : { success: true, output };
+}
+
+/** The DC to Recall Knowledge about a creature with a skill: a Lore uses the creature's Lore DC, any other skill the standard DC. */
+export function recallDC(target, slug, owner) {
+  const ids = target?.type === "npc" ? target.identificationDCs : null;
+  if (!ids) return null;
+  const lore = Boolean(owner?.skills?.[slug]?.lore);
+  const dc = Number(lore ? ids.lore?.[0]?.dc ?? ids.standard?.dc : ids.standard?.dc);
+  return Number.isFinite(dc) ? dc : null;
+}
+
+/**
+ * Give the roll its DC and, until the action finishes, mark the Recall Knowledge message this window makes with the
+ * target and DC (flags.archud-pf2e.recall). Returns the function that stops listening.
+ */
+function tagRecall(targetToken, dc, options) {
+  if (dc !== null && options.difficultyClass === undefined) options.difficultyClass = { value: dc };
+  const hooks = globalThis.Hooks;
+  if (typeof hooks?.on !== "function" || typeof hooks?.off !== "function") return null;
+  const document = targetToken.document ?? targetToken;
+  const target = document?.uuid ?? targetToken.actor?.uuid ?? null;
+  if (!target) return null;
+  let hookId = hooks.on("preCreateChatMessage", message => {
+    const context = message?.flags?.pf2e?.context;
+    if (context?.type !== "skill-check") return;
+    if (!Array.from(context.options ?? []).some(option => String(option).startsWith("action:recall-knowledge"))) return;
+    message.updateSource?.({ [`flags.${MODULE_ID}.recall`]: { target, dc } });
+    hooks.off("preCreateChatMessage", hookId);
+    hookId = null;
+  });
+  return () => {
+    if (hookId !== null) hooks.off("preCreateChatMessage", hookId);
+    hookId = null;
+  };
 }
 
 /** A spell with variants (Heal's 1, 2 or 3 actions, and the like) cast as the variant the composer picked. */
@@ -259,7 +348,18 @@ async function runProvided(actor, action, context) {
   return output === false || output == null ? cancelled : { success: true, output };
 }
 
+/** Command a minion: its 2 actions for the turn, and a line in chat saying so. */
+async function runCommand(actor, action) {
+  const companion = action.companion ?? globalThis.fromUuidSync?.(action.companionUuid) ?? null;
+  if (!companion || !await commandCompanion(companion)) return { ...cancelled, reason: action.disabledReason || "That companion can't be commanded now." };
+  const ChatMessage = globalThis.ChatMessage;
+  const content = `<p>${commandLine(actor, companion).replace(/[&<>"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[char])}</p>`;
+  const message = ChatMessage?.create ? await ChatMessage.create({ speaker: ChatMessage.getSpeaker?.({ actor }), content, flags: { [MODULE_ID]: { command: companion.uuid } } }) : null;
+  return { success: true, output: companion, message, record: { command: companion.uuid } };
+}
+
 const RUNNERS = {
+  command: runCommand,
   strike: runStrike,
   "item-action": runItemAction,
   "system-action": runSystemAction,
@@ -277,9 +377,10 @@ export async function findHudAction(actor, actionOrId) {
 }
 
 export async function executeHudAction(actor, actionOrId, { selections = {}, targetToken = [...(globalThis.game?.user?.targets ?? [])][0] ?? null, event = null, costOverride = null } = {}) {
-  const found = await findHudAction(actor, actionOrId);
-  if (!actor || !found) return { success: false, reason: "That action is no longer available." };
+  const looked = await findHudAction(actor, actionOrId);
+  if (!actor || !looked) return { success: false, reason: "That action is no longer available." };
   const picks = selections ?? {};
+  const found = commandOrder(actor, looked, picks, targetToken ? [targetToken] : []) ?? looked;
   const aux = auxiliaryAction(actor, found, picks);
   const reloading = found.kind === "strike" && picks.reload ? reloadActions(findStrike(actor, found)) ?? 1 : null;
   const base = aux ? { ...found, name: aux.label ?? found.name, cost: { type: "action", actions: Number(aux.actions) || 0 }, attack: false, canAttack: true, disabled: false }
@@ -310,7 +411,8 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
   // Activities carry actions inside them (Flurry of Blows: two Strikes). What this one holds is paid for with it; what an
   // open one holds costs nothing now.
   const plain = !(picks.reload || (picks.aux !== undefined && picks.aux !== ""));
-  const opens = !setting("trackBundles", true) ? null : item ? openingBundle(actor, { item }) : action.kind === "system-action" && plain ? openingBundle(actor, { slug: action.actionSlug, name: action.name, movement: setting("trackMovement", true) }) : null;
+  // A command's text lists what the creature commanded can do; none of it is the commander's to take.
+  const opens = !setting("trackBundles", true) || orderTrait(looked) ? null : item ? openingBundle(actor, { item }) : action.kind === "system-action" && plain ? openingBundle(actor, { slug: action.actionSlug, name: action.name, movement: setting("trackMovement", true) }) : null;
   const settled = economy ? settleAction(economy, { action, selections: picks, cost: asked, attack, opens, degree: rollResult(outcome, false)?.degree ?? "", env: bundleEnv(actor) }) : { cost: asked, attacks: 0, bundle: null, covered: "" };
   const cost = settled.cost;
   if (economy && action.kind !== "macro") {
@@ -328,6 +430,8 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
     // history does that and not a Strike.
     const weaponPicks = Object.fromEntries(["reload", "loadAmmo", "aux", "auxSelection"].filter(key => picks?.[key] !== undefined && picks[key] !== "").map(key => [key, String(picks[key])]));
     if (weaponPicks.reload || weaponPicks.aux) record.picks = weaponPicks;
+    // what undoing it has to take back besides the economy (a Command: the minion's actions)
+    if (outcome.record) Object.assign(record, outcome.record);
     try {
       await economy.combatant.update({ [`flags.${MODULE_ID}.economy`]: next, ...appendUndoChanges(economy.combatant, record) });
     } catch (error) {
@@ -456,6 +560,25 @@ function rollResult(outcome, secret) {
 /** Exposed so macros and other modules can check before acting. */
 export function hudEconomyEnforced() {
   return setting("enforceEconomy", true);
+}
+
+/**
+ * Spend the creature's reaction outside a PF2e roll (Shield Block from a damage card), with an undo entry that gives the
+ * reaction back. Out of combat there's nothing to spend.
+ */
+export async function spendHudReaction(actor, { name = "", img = "" } = {}) {
+  const economy = await ensureCombatEconomy(actor);
+  if (!economy) return false;
+  const next = economyAfter(economy, { type: "reaction", reactions: 1 }, { attack: false, enforce: false });
+  const record = { ...actionUndoRecord(actor, { id: "", name }, economy), img, spent: { actions: 0, reaction: true } };
+  try {
+    await economy.combatant.update({ [`flags.${MODULE_ID}.economy`]: next, ...appendUndoChanges(economy.combatant, record) });
+  } catch (error) {
+    console.warn(`${MODULE_ID} | Couldn't spend the reaction for ${name}`, error);
+    return false;
+  }
+  globalThis.game?.arcHud?.refresh?.(["self", "workspace", "economy"]);
+  return true;
 }
 
 /**

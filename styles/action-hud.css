@@ -65,8 +65,91 @@
 }
 
 body.arc-hud-active #hotbar,
-body.arc-hud-active #players,
 body.arc-hud-active #chat-notifications { display: none; }
+
+/* ArcHUD's player list (player-list.mjs) stands in for Foundry's while the HUD or the exploration bar shows: as wide as
+   the portrait and just above it, in the HUD's theme (the list copies its style, panel and colours). The header's arrow
+   shows everyone and its right end minimizes and restores the players; each user on two lines, the ping on the second;
+   your own ping and FPS on the bottom row. */
+body.arc-players-own #players { display: none; }
+#archud-players {
+  --pl-main: var(--pf-red, var(--color-pf-primary, #5e0000));
+  --pl-edge: rgba(94, 74, 52, 0.6);
+  --pl-ink: #2c2622;
+  --pl-sub: #7a6a58;
+  --pl-dim: #5d544c;
+  --pl-line: rgba(94, 74, 52, 0.3);
+  --pl-dot: rgba(44, 38, 34, 0.5);
+  --pl-fair: #9a6a00;
+  --pl-poor: #b3261e;
+  position: fixed;
+  z-index: 100018;
+  box-sizing: border-box;
+  overflow: hidden;
+  transform-origin: 0 100%;
+  border: 1px solid var(--pl-edge);
+  border-radius: 4px;
+  background:
+    url("../../../systems/pf2e/assets/sheet/background.webp") center / cover no-repeat,
+    #f3e9d2;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  color: var(--pl-ink);
+  font-family: Roboto, Signika, sans-serif;
+  pointer-events: auto;
+}
+#archud-players.ah-panel-plain { background: linear-gradient(180deg, #f7f2e8, #ece4d3); }
+#archud-players.ah-panel-dark {
+  --pl-edge: color-mix(in srgb, var(--pf-gold, #c9a24a) 50%, transparent);
+  --pl-ink: #ece2cf;
+  --pl-sub: #b3a58c;
+  --pl-dim: #b3a58c;
+  --pl-line: rgba(201, 162, 74, 0.2);
+  --pl-dot: rgba(0, 0, 0, 0.6);
+  --pl-fair: #f2c46d;
+  --pl-poor: #ff8f80;
+  background: linear-gradient(180deg, #25222b, #17151b);
+}
+#archud-players.pl-dark {
+  --pl-main: color-mix(in srgb, #b8322c 52%, #1a110b);
+  --pl-edge: #664a3a;
+  --pl-ink: #eee3d1;
+  --pl-sub: #b3a28c;
+  --pl-dim: #b3a28c;
+  --pl-line: rgba(190, 150, 110, 0.16);
+  --pl-dot: rgba(0, 0, 0, 0.6);
+  --pl-fair: #fbbf24;
+  --pl-poor: #f2495c;
+  background: linear-gradient(180deg, rgba(34, 21, 15, 0.97), rgba(21, 13, 9, 0.97));
+}
+#archud-players .pl-head { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 3px; background: var(--pl-main); color: #fff; font: 700 9px/22px "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: 0.1em; text-transform: uppercase; }
+#archud-players .pl-head.bare { padding-left: 8px; }
+#archud-players .pl-head:has(.pl-tool) { padding-right: 3px; }
+#archud-players .pl-sp { flex: 1; }
+#archud-players .pl-tool { all: unset; box-sizing: border-box; display: grid; flex: none; place-items: center; width: 17px; height: 17px; border-radius: 3px; color: #fff; font-size: 9px; cursor: pointer; }
+#archud-players .pl-tool:hover { background: rgba(255, 255, 255, 0.16); }
+#archud-players .pl-tool:focus-visible { outline: 1px solid #fff; }
+#archud-players .pl-arrow { all: unset; box-sizing: border-box; display: grid; flex: none; place-items: center; width: 17px; height: 17px; border-radius: 3px; color: #fff; font-size: 10px; cursor: pointer; }
+#archud-players .pl-arrow:hover { background: rgba(255, 255, 255, 0.16); }
+#archud-players .pl-arrow:focus-visible { outline: 1px solid #fff; }
+#archud-players .pl-arrow i { transition: transform 0.15s ease; }
+#archud-players .pl-arrow.open i { transform: rotate(180deg); }
+#archud-players .pl-list { display: grid; gap: 7px; padding: 7px 8px; }
+#archud-players .pl-row { display: flex; align-items: flex-start; gap: 7px; min-width: 0; margin: -2px -4px; padding: 2px 4px; border-radius: 3px; }
+#archud-players .pl-row:hover { background: color-mix(in srgb, var(--pl-ink) 8%, transparent); }
+#archud-players .pl-dot { flex: none; width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; box-shadow: 0 0 0 1px var(--pl-dot); }
+#archud-players .pl-who { display: grid; flex: 1; gap: 1px; min-width: 0; }
+#archud-players .pl-name { color: var(--pl-ink); font: 600 12px/16px Roboto, Signika, sans-serif; overflow-wrap: break-word; }
+#archud-players .pl-line2 { display: flex; align-items: baseline; gap: 6px; }
+#archud-players .pl-char { flex: 1; min-width: 0; color: var(--pl-sub); font: 500 10.5px/13px Roboto, Signika, sans-serif; overflow-wrap: break-word; }
+#archud-players .pl-ping { flex: none; color: var(--pl-dim); font: 600 11px/13px Roboto, Signika, sans-serif; white-space: nowrap; }
+#archud-players .off :is(.pl-who, .pl-dot) { opacity: 0.45; }
+#archud-players .pl-foot { display: flex; align-items: center; gap: 12px; height: 22px; padding: 0 8px; border-top: 1px solid var(--pl-line); color: var(--pl-dim); white-space: nowrap; }
+#archud-players .pl-head + .pl-foot { border-top: 0; }
+#archud-players .pl-k { font: 700 9px/1 "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: 0.1em; text-transform: uppercase; }
+#archud-players .pl-pair { display: inline-flex; align-items: center; gap: 5px; }
+#archud-players .pl-val { color: var(--pl-ink); font: 700 12px/1 Roboto, Signika, sans-serif; }
+#archud-players :is(.pl-ping, .pl-val).fair { color: var(--pl-fair); }
+#archud-players :is(.pl-ping, .pl-val).poor { color: var(--pl-poor); }
 
 #archud :where(button, input) {
   all: unset;
@@ -465,6 +548,9 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-gl.lk em { color: #604a3e; }
 #archud .ah-lkb { position: absolute; right: -4px; bottom: 0; color: var(--ah-dim); font-size: 8px; }
 #archud .ah-shape { fill: currentColor; fill-opacity: 0.18; stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 3 2; }
+#archud .ah-gface { width: 22px; height: 22px; border: 1px solid var(--ah-edge-2); border-radius: 50%; object-fit: cover; }
+#archud .ah-gl.on .ah-gface { border-color: var(--ah-accent); box-shadow: 0 0 8px var(--ah-accent); }
+#archud .ah-gl.lk .ah-gface { filter: grayscale(1); opacity: 0.5; }
 #archud .ah-spip { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 9px; }
 #archud .ah-spip i { width: 6px; height: 6px; transform: rotate(45deg); border: 1.2px solid #5a6a86; }
 #archud .ah-spip i.av { border-color: #8f9bb0; }
@@ -596,7 +682,7 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-ruler { display: grid; flex: 1; gap: 1px; height: 13px; padding: 1px; border: 1px solid #785b4a; border-radius: 2px; background: #1a110b; }
 #archud .ah-ruler i { background: transparent; }
 #archud .ah-ruler i.on { background: linear-gradient(180deg, #eef6fd, #a9c4dd); }
-#archud .ah-zone.m { gap: 6px; padding-right: 8px; }
+#archud .ah-zone.m { gap: 5px; padding-right: 8px; }
 #archud .ah-rtabs { display: flex; align-items: flex-start; align-self: stretch; gap: 5px; min-width: 0; }
 #archud .ah-rtabs button {
   --tc: var(--ah-accent);
@@ -627,15 +713,37 @@ body.arc-hud-active #chat-notifications { display: none; }
 #archud .ah-rtabs button.on > i { color: var(--tc); transform: none; }
 #archud .ah-rtabs button.on b { position: static; transform: none; height: 16px; border: 0; background: var(--tc); color: #0d0806; font-size: 10px; }
 #archud .ah-tools { display: flex; align-self: stretch; gap: 5px; margin-left: auto; }
-#archud .ah-rtabs.end { flex: none; margin-left: auto; }
+#archud .ah-rtabs.end { flex: none; }
 #archud .ah-rtabs.end:empty { display: none; }
-#archud .ah-rtabs.end + .ah-tools { margin-left: 12px; }
+/* The row: the category tabs and More, then the companions' faces; at the far end Held, Plan and History, then Macros. */
+#archud .ah-tools.ah-mates { flex: none; margin-left: 2px; }
+#archud .ah-tools + .ah-rtabs.end { margin-left: 2px; }
+/* Tabs keep their size: when they don't all fit, the last ones leave the row for the More menu (rail-fit.mjs). */
+#archud .ah-rtabs button,
+#archud .ah-tools button { flex: none; }
+#archud .ah-rtabs button.ah-over { display: none; }
+#archud .ah-rtabs .ah-tabmore { order: 100; }
+#archud .ah-rtabs .ah-tabmore:not(.show) { display: none; }
+#archud .ah-rtabs .ah-tabmore.open { color: #fff; }
+#archud .ah-tabmenu { position: absolute; z-index: 6; bottom: calc(100% + 6px); display: grid; gap: 1px; min-width: 170px; padding: 4px; border-radius: 4px; background: #0d0806; box-shadow: inset 0 0 0 1px rgba(184, 163, 148, 0.16), 0 8px 20px rgba(0, 0, 0, 0.5); animation: ah-fade-up 0.12s ease-out; }
+#archud .ah-tm-row { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: 3px; color: #a38a7d; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 600) calc(10.5px * var(--arc-tz-labels, 1)) var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.1em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+#archud .ah-tm-row > i { width: 15px; font-size: 13px; text-align: center; }
+#archud .ah-tm-row > span { flex: 1; }
+#archud .ah-tm-row > b { display: inline-grid; place-items: center; min-width: 16px; height: 12px; padding: 0 3px; background: #9c8674; color: #170f0b; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(8.5px * var(--arc-tz-numbers, 1)) var(--arc-tf-numbers, var(--arc-font-figure)); letter-spacing: 0; }
+#archud .ah-tm-row.empty > b { background: #50382c; color: #6b7a92; }
+#archud .ah-tm-row:is(:hover, :focus-visible) { background: rgba(255, 255, 255, 0.06); color: #fff; }
 #archud .ah-tools button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 27px; margin-top: 2px; border-radius: 0 0 4px 4px; background: #0d0806; box-shadow: inset 1px 0 0 rgba(184, 163, 148, 0.16), inset -1px 0 0 rgba(184, 163, 148, 0.16), inset 0 -1px 0 rgba(184, 163, 148, 0.16); color: #a38a7d; font-size: 13px; }
 #archud .ah-tools button > i { transform: translateY(-2px); }
 #archud .ah-tools button b { position: absolute; left: 50%; bottom: -7px; display: inline-grid; place-items: center; min-width: 16px; height: 12px; padding: 0 3px; border: 1px solid #0d0806; transform: translateX(-50%); background: #9c8674; color: #170f0b; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(8.5px * var(--arc-tz-numbers, 1)) var(--arc-tf-numbers, var(--arc-font-figure)); }
 #archud .ah-tools button.due { color: var(--ah-warn); }
 #archud .ah-tools button.due b { background: var(--ah-warn); }
 #archud .ah-tools button.on { color: #fff; box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ah-accent) 60%, transparent), inset -1px 0 0 color-mix(in srgb, var(--ah-accent) 60%, transparent), inset 0 -2px 0 var(--ah-accent); }
+/* A companion's face, or on its HUD its master's: a click opens that creature's HUD; the badge is the actions it has left. */
+#archud .ah-tools button.ah-mate { width: 46px; }
+#archud .ah-tools button.ah-mate img { display: block; width: 22px; height: 22px; transform: translateY(-2px); border: 1px solid #c9a24a; border-radius: 50%; object-fit: cover; object-position: 50% 25%; }
+#archud .ah-tools button.ah-mate.due img { border-color: var(--ah-warn); }
+#archud .ah-tools button.ah-mate:hover img { border-color: #fff; }
+#archud .ah-btn .ah-cmdcost { margin-left: 6px; color: inherit; font-size: 14px; }
 #archud .ah-zone.r .ah-btn.tb { height: 24px; padding: 0 9px; gap: 5px; color: #d6c2b6; font-size: 9.5px; letter-spacing: 0.07em; }
 #archud .ah-zone.r .ah-btn.tb.on { box-shadow: inset 0 0 0 1px var(--ah-accent); color: #fff; }
 #archud .ah-unread { display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--ah-warn); color: #1a1205; font: var(--arc-ti-numbers, normal) var(--arc-tw-numbers, 700) calc(10px * var(--arc-tz-numbers, 1)) var(--arc-tf-numbers, var(--arc-font-figure)); letter-spacing: 0; }
@@ -1052,6 +1160,9 @@ body.arc-hud-active #chat-notifications { display: none; }
     linear-gradient(180deg, var(--pf-blue-top), var(--pf-blue) 60%, var(--pf-blue-dark));
 }
 #archud.ah-sheet .ah-rtabs button { color: #c9cfe8; }
+#archud.ah-sheet .ah-tabmenu { background: var(--pf-blue-dark); box-shadow: inset 0 0 0 1px rgba(216, 195, 132, 0.35), 0 8px 20px rgba(0, 0, 0, 0.5); }
+#archud.ah-sheet .ah-tm-row { color: #c9cfe8; }
+#archud.ah-sheet .ah-tm-row:is(:hover, :focus-visible) { background: rgba(255, 255, 255, 0.1); color: #fff; }
 #archud.ah-sheet .ah-rtabs button::before,
 #archud.ah-sheet .ah-tools button { background: var(--pf-blue-dark); box-shadow: inset 1px 0 0 rgba(216, 195, 132, 0.35), inset -1px 0 0 rgba(216, 195, 132, 0.35), inset 0 -1px 0 rgba(216, 195, 132, 0.35); }
 #archud.ah-sheet .ah-rtabs button.on::before { background: var(--pf-red); box-shadow: inset 0 0 0 1px var(--pf-gold-edge); }
@@ -2645,7 +2756,6 @@ body.arc-hud-active #chat-notifications { display: none; }
    condition on anything conditional (dimmed while the condition isn't met). Nothing to press. */
 #archud .ah-turn .pt-turnmid { min-width: 0; flex: 0 1 auto; }
 #archud .ah-turn .pt-bundle { display: inline-flex; align-items: center; gap: 0; min-width: 0; max-width: 100%; height: 26px; padding: 0 10px 0 9px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(94, 74, 52, 0.35); background: rgba(94, 74, 52, 0.06); color: #4a3f33; font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 500) calc(12px * var(--arc-tz-labels, 1)) var(--arc-tf-labels, var(--arc-font-ui, var(--arc-font-label))); white-space: nowrap; overflow: hidden; cursor: help; }
-#archud .ah-turn .pt-bundle > i { flex: none; margin-right: 7px; color: var(--pf-red, #5e0000); font-size: 11px; opacity: 0.85; }
 #archud .ah-turn .pt-bundle b { flex: none; color: var(--pf-red, #5e0000); font-weight: 700; }
 #archud .ah-turn .pt-bundle em { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-weight: 600; color: #2c2622; }
 #archud .ah-turn .pt-bundle em::before { content: "·"; margin: 0 7px; color: #6e6152; font-weight: 400; }
@@ -2788,7 +2898,6 @@ body.arc-hud-active #chat-notifications { display: none; }
    Sheet · Party · Treat Wounds · Rest in its plate), Checks · Skills · Downtime, the exploration activity; each opens a
    menu of rolls above the bar. Bottom left, beside Foundry's hotbar, which stays.
    =====================================================================================================================. */
-body.arc-explore-active #players { display: none; }
 #archud-explore {
   --pf-red: var(--color-pf-primary, #5e0000);
   --pf-blue: var(--color-pf-secondary, #171f69);
@@ -2818,7 +2927,7 @@ body.arc-explore-active #players { display: none; }
 #archud-explore :where(button[disabled]) { cursor: default; }
 #archud-explore .ex-bar { position: relative; pointer-events: auto; }
 #archud-explore .ex-zone {
-  position: relative; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 14px 0 170px;
+  position: relative; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 14px 0 190px;
   border-top: 1px solid var(--pf-gold-edge); border-right: 1px solid var(--pf-gold-edge); border-radius: 0 8px 0 0;
   background:
     url("../../../systems/pf2e/assets/sheet/border-pattern.webp") repeat-x top / auto 5px,
@@ -2827,7 +2936,7 @@ body.arc-explore-active #players { display: none; }
 }
 
 /* The portrait: the Party page's card without its HP section, rising out of the bar. */
-#archud-explore .ex-card { position: absolute; z-index: 2; left: 10px; bottom: 6px; width: 148px; height: 236px; overflow: hidden; border: 1px solid #c9a24a; border-radius: 6px; background: #0d0b0a; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5); }
+#archud-explore .ex-card { position: absolute; z-index: 2; left: 10px; bottom: 6px; box-sizing: border-box; width: 168px; height: 282px; overflow: hidden; border: 1px solid #c9a24a; border-radius: 6px; background: #0d0b0a; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5); }
 #archud-explore .ex-card .art { position: absolute; inset: 0; display: block; }
 #archud-explore .ex-card .pic { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 #archud-explore .ex-card.down .pic { filter: grayscale(1) brightness(0.75); }
@@ -2871,7 +2980,7 @@ body.arc-explore-active #players { display: none; }
 #archud-explore .ex-act .caret { color: var(--pf-gold); font-size: 9px; }
 
 /* the menus: parchment above the bar */
-#archud-explore .ex-pop { position: absolute; z-index: 5; left: 162px; bottom: calc(100% + 8px); display: grid; min-width: 300px; max-height: 70vh; overflow: auto; padding: 0 0 6px; border: 1px solid #3a0a08; border-radius: 6px; background: var(--ex-paper); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); color: var(--ex-ink); }
+#archud-explore .ex-pop { position: absolute; z-index: 5; left: 182px; bottom: calc(100% + 8px); display: grid; min-width: 300px; max-height: 70vh; overflow: auto; padding: 0 0 6px; border: 1px solid #3a0a08; border-radius: 6px; background: var(--ex-paper); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); color: var(--ex-ink); }
 #archud-explore .ex-hd { display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid #e4d8c4; }
 #archud-explore .ex-hd > b { padding: 10px 8px 8px; box-shadow: inset 0 -2px 0 #5e0000; color: #5e0000; font: 700 10px/1 var(--arc-font-label); letter-spacing: 0.1em; text-transform: uppercase; }
 #archud-explore .ex-hd .sp { flex: 1; }
@@ -3471,7 +3580,7 @@ body.arc-explore-active #players { display: none; }
 #archud.ah-sheet.ah-tinted.arc-e-act.arc-e-act .ah-rail { --ah-c-actions: var(--arc-act); }
 #archud.ah-sheet.ah-tinted.arc-e-rx.arc-e-rx .ah-rail { --ah-c-reactions: var(--arc-rx); }
 #archud.ah-sheet.ah-tinted.arc-e-move.arc-e-move .ah-rail .ah-ruler { background: var(--arc-move); }
-#archud.ah-sheet.ah-tinted.arc-e-tabs.arc-e-tabs .ah-rail .ah-rtabs { --pf-blue-dark: var(--arc-tabs); }
+#archud.ah-sheet.ah-tinted.arc-e-tabs.arc-e-tabs .ah-rail :is(.ah-rtabs, .ah-tabmenu) { --pf-blue-dark: var(--arc-tabs); }
 #archud.ah-sheet.ah-tinted.arc-e-tabon.arc-e-tabon .ah-rail .ah-rtabs button.on::before { background: var(--arc-tabon); }
 #archud.ah-sheet.ah-tinted.arc-e-tab-all.arc-e-tab-all .ah-rail .ah-rtabs button[data-tab="all"] { --pf-blue-dark: var(--arc-tab-all); }
 #archud.ah-sheet.ah-tinted.arc-e-tab-all.arc-e-tab-all .ah-rail .ah-rtabs button[data-tab="all"].on::before { background: linear-gradient(180deg, color-mix(in srgb, var(--arc-tab-all) 76%, #ffffff 24%), var(--arc-tab-all)); box-shadow: inset 0 0 0 1px var(--pf-gold-edge), 0 0 8px color-mix(in srgb, var(--arc-tab-all) 55%, transparent); }
@@ -3515,7 +3624,7 @@ body.arc-explore-active #players { display: none; }
 #archud.ah-sheet.ah-tinted.arc-e-labels.arc-e-labels :is(.ah-hero, .ah-tgt) { --pf-gold: var(--arc-labels); }
 /* Text */
 #archud.ah-sheet.ah-tinted.arc-e-ftext.arc-e-ftext .ah-rail { --ah-bright: var(--arc-ftext); --ah-muted: color-mix(in srgb, var(--arc-ftext) 78%, transparent); }
-#archud.ah-sheet.ah-tinted.arc-e-ftext.arc-e-ftext .ah-rail :is(.ah-rtabs button, .ah-zone.r .ah-btn.tb, .ah-tools button) { color: var(--arc-ftext); }
+#archud.ah-sheet.ah-tinted.arc-e-ftext.arc-e-ftext .ah-rail :is(.ah-rtabs button, .ah-zone.r .ah-btn.tb, .ah-tools button, .ah-tm-row) { color: var(--arc-ftext); }
 #archud.ah-sheet.ah-tinted.arc-e-names.arc-e-names .ah-plate { --ah-bright: var(--arc-names); }
 /* ===== end of one colour at a time ===== */
 /* The dark page: a card's small MAP label (Third+) a lighter gold, to read on the card's colour. */
@@ -3764,6 +3873,10 @@ body.arc-explore-active #players { display: none; }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-tools button.due { color: var(--ah-warn); }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-tools button.due b { background: var(--ah-warn); }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-tools button.on { color: #fff; box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ah-accent) 60%, transparent), inset -1px 0 0 color-mix(in srgb, var(--ah-accent) 60%, transparent), inset 0 -2px 0 var(--ah-accent); }
+#archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-tools button.ah-mate img { border: 1px solid #c9a24a; }
+#archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-tools button.ah-mate.due img { border-color: var(--ah-warn); }
+#archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-tools button.ah-mate:hover img { border-color: #fff; }
+#archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-btn .ah-cmdcost { color: inherit; }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-zone.r .ah-btn.tb { color: #d6c2b6; }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-zone.r .ah-btn.tb.on { box-shadow: inset 0 0 0 1px var(--ah-accent); color: #fff; }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-unread { background: var(--ah-warn); color: #e2c27a; }
@@ -4461,7 +4574,6 @@ body.arc-explore-active #players { display: none; }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .pt-pcard .acts button.on { border-color: #5e0000; background: #5e0000; color: #fff; }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-f2 .pt-fnote { color: #aa9e8a; }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-turn .pt-bundle { box-shadow: inset 0 0 0 1px rgba(201, 162, 74, 0.45); background: rgba(201, 162, 74, 0.054); color: #ddd1ba; }
-#archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-turn .pt-bundle > i { color: var(--pf-red, #f0907a); }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-turn .pt-bundle b { color: var(--pf-red, #f0907a); }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-turn .pt-bundle em { color: #ece2cf; }
 #archud.ah-sheet.ah-panel-dark.ah-panel-dark .ah-mid .ah-turn .pt-bundle em::before { color: #b3a58c; }

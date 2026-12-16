@@ -49,7 +49,8 @@
         "items": "Items",
         "companions": "Companions",
         "proficiencies": "Proficiencies",
-        "all": "All"
+        "all": "All",
+        "more": "More"
       },
       "Timing": {
         "all": "All",
@@ -134,7 +135,8 @@
         "InRange": "In range",
         "OutOfRange": "Out of range",
         "Live": "Live",
-        "More": "+{count} targets selected"
+        "More": "+{count} targets selected",
+        "UnknownName": "Unknown Creature"
       },
       "Spell": {
         "Level": "Rank"
@@ -710,6 +712,16 @@
       "Favorites": {
         "recent": "Recent",
         "favorited": "Favorited"
+      },
+      "Companion": {
+        "Command": "Command {name}",
+        "CommandShort": "Command",
+        "Already": "{name} is already commanded this turn.",
+        "Commanded": "Commanded",
+        "NotCommanded": "Not commanded",
+        "Back": "Back to {name}",
+        "Turn": "{name}'s turn",
+        "Line": "{master} commands {name}."
       }
     },
     "Notifications": {
@@ -797,6 +809,17 @@
         "Search": "Search"
       }
     },
+    "Players": {
+      "Title": "Players",
+      "Open": "Show everyone",
+      "Close": "Show fewer",
+      "Fps": "FPS",
+      "Ping": "Ping",
+      "Hide": "Hide players",
+      "Show": "Show players",
+      "Gamemaster": "Game Master",
+      "Assistant": "Assistant GM"
+    },
     "Settings": {
       "Title": "Settings",
       "On": "On",
@@ -820,6 +843,8 @@
         "panelHeight": "Composer maximum height",
         "autoShow": "In combat",
         "exploreBar": "Exploration bar",
+        "performanceStats": "Display performance information",
+        "playerList": "Display other users",
         "autoRollStrikeDamage": "Auto roll for Strike on hit",
         "autoPlaceAbilityArea": "Place ability areas",
         "autoRollAbilityDamage": "Auto roll ability damage",
@@ -848,6 +873,8 @@
         "panelHeight": "The tallest the composer gets; type px or %, or pick a percent of your window. Its top edge drags on the HUD too",
         "autoShow": "Opens by itself when combat starts",
         "exploreBar": "Out of combat: your portrait, HP, rolls and activity at the bottom left",
+        "performanceStats": "Each online user's ping and your FPS, in the player list above the HUD and the exploration bar",
+        "playerList": "Who the player list above the HUD shows: no one, the users online, or everyone. Its arrow shows everyone either way",
         "autoRollStrikeDamage": "A Strike that hits rolls its damage straight away (critical damage on a critical hit)",
         "autoPlaceAbilityArea": "Using an ability with one area (a cone, line or burst) starts placing it",
         "autoRollAbilityDamage": "Using an ability with one damage roll (Breath of the Dragon) rolls that damage for you",
@@ -1086,6 +1113,17 @@
         "fortitude": "Fortitude",
         "hp": "Hit Points",
         "level": "Level"
+      },
+      "Perf": {
+        "both": "On",
+        "fps": "FPS only",
+        "ping": "Ping only",
+        "off": "Off"
+      },
+      "Users": {
+        "off": "Off",
+        "active": "Active only",
+        "all": "All"
       }
     }
   }

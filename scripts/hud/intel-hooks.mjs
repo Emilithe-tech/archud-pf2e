@@ -3,7 +3,7 @@
  * on the primary GM's client, because the knowledge store is a world setting.
  */
 import { MODULE_ID, REVEAL_MODES, SAVE_KEYS, number, setting } from "./constants.mjs";
-import { isPartyMember } from "./pf2e.mjs";
+import { isPartyMember, playersCanSeeName } from "./pf2e.mjs";
 import { isLeadWindow } from "./windows.mjs";
 import { creatureKey, isAlly, iwrSlug, knownFacts, nextRecallFacts, partyKey, revealFacts, revealMode } from "./target-intel.mjs";
 
@@ -41,6 +41,27 @@ export function visibleToPlayers(message) {
 
 export function isRecallKnowledge(context) {
   return context?.type === "skill-check" && Array.from(context.options ?? []).some(option => option === "action:recall-knowledge" || String(option).startsWith("action:recall-knowledge:"));
+}
+
+const DEGREES = Object.freeze(["criticalFailure", "failure", "success", "criticalSuccess"]);
+
+/** A check's degree of success against a DC, with a natural 20 or 1 moving it one step. */
+export function degreeOfSuccess(total, dc, die = null) {
+  if (!Number.isFinite(Number(total)) || !Number.isFinite(Number(dc))) return null;
+  const margin = Number(total) - Number(dc);
+  let step = margin >= 10 ? 3 : margin >= 0 ? 2 : margin > -10 ? 1 : 0;
+  if (Number(die) === 20) step = Math.min(3, step + 1);
+  else if (Number(die) === 1) step = Math.max(0, step - 1);
+  return DEGREES[step];
+}
+
+/** The outcome of a Recall Knowledge message: PF2e's, or worked out from the DC the HUD gave it. */
+export function recallOutcome(message, context, tagged) {
+  if (context?.outcome) return context.outcome;
+  const dc = context?.dc?.value ?? tagged?.dc;
+  const roll = message?.rolls?.[0];
+  const die = roll?.dice?.[0]?.total ?? null;
+  return degreeOfSuccess(roll?.total, dc, die);
 }
 
 /** Facts to reveal for a Recall Knowledge result: 1 on a success, more on a critical success. */
@@ -99,7 +120,9 @@ async function announce(target, facts, roller) {
   });
   const owners = Array.from(globalThis.game?.users ?? []).filter(user => !user.isGM && roller?.testUserPermission?.(user, "OWNER")).map(user => user.id);
   const gms = Array.from(globalThis.game?.users ?? []).filter(user => user.isGM).map(user => user.id);
-  const name = escape(target.name ?? "the creature");
+  const token = target.token ?? target.getActiveTokens?.()[0]?.document ?? null;
+  const hidden = token && !playersCanSeeName(token);
+  const name = escape(hidden ? globalThis.game?.i18n?.localize?.("ARCHUD.ActionHud.TargetPanel.UnknownName") ?? "Unknown Creature" : target.name ?? "the creature");
   await globalThis.ChatMessage.create({
     content: `<p><strong>Target intel</strong> · ${name}: ${labels.map(escape).join(", ")} now shows in the HUD.</p>`,
     whisper: owners.length ? [...owners, ...gms] : [],
@@ -118,11 +141,12 @@ export async function handleIntelMessage(message) {
 
   if (mode === REVEAL_MODES.RECALL) {
     if (!isRecallKnowledge(context)) return null;
-    const target = targetOf(context);
+    const tagged = message?.flags?.[MODULE_ID]?.recall ?? null;
+    const target = targetOf(context) ?? resolveActor(tagged?.target);
     const roller = rollerOf(message, context);
     if (!target || target.type !== "npc" || isAlly(target, null) || !isPartyMember(roller)) return null;
     const party = partyKey(roller);
-    const facts = recallFactsFor(context.outcome, knownFacts(party, creatureKey(target)));
+    const facts = recallFactsFor(recallOutcome(message, context, tagged), knownFacts(party, creatureKey(target)));
     const added = await revealFacts(target, facts, { party });
     await announce(target, added, roller);
     return added;

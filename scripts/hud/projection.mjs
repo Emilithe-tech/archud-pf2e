@@ -1,4 +1,5 @@
 /** Synchronous: spell lists are collected first and passed in. */
+import { commandActions, companionTurn, creatureSwitches } from "./companion-hud.mjs";
 import { SAVE_KEYS, number } from "./constants.mjs";
 import { evaluateActionAvailability, resolvedCost } from "./availability.mjs";
 import { FAVORITE_FILTERS, HUD_TABS, HUD_TIMING_FILTERS, OPEN_SEARCH_TABS, allActions, hudKindOf, hudTabActions, hudTimingOf, isRecallKnowledgeAction, spellGroupOf, spellGroups } from "./catalog.mjs";
@@ -364,7 +365,10 @@ export function turnContext(actor) {
   const yours = Boolean(inCombat && combat.started && isActiveCombatant(combatant, combat));
   const control = Boolean(inCombat && (globalThis.game?.user?.isGM || combatant.isOwner));
   const state = !inCombat ? "out" : yours ? "yours" : "waiting";
-  return { state, inCombat, label: `ARCHUD.ActionHud.Turn.${state}`, tooltip: "", canEnd: yours && control, canUndo: false, yours, bundle: yours && control ? bundleContext(actor, getCombatEconomy(actor, combat)) : null };
+  // A companion acts in its master's turn; only the master ends it. Where End Turn is, it has Command or Back.
+  const companion = combatant?.isSeat ? companionTurn(actor, { combat }) : null;
+  const label = companion && yours ? companion.whose : `ARCHUD.ActionHud.Turn.${state}`;
+  return { state, inCombat, label, tooltip: "", canEnd: yours && control && !companion, canUndo: false, yours, companion, bundle: yours && control ? bundleContext(actor, getCombatEconomy(actor, combat)) : null };
 }
 
 /**
@@ -509,7 +513,7 @@ export function hudActions(actor, { spellData = [], user = globalThis.game?.user
   const own = discoverHudActions(actor, { user, spellData });
   const companions = companionsFor(actor).flatMap(companion => discoverHudActions(companion, { includeMacros: false })
     .map(action => ({ ...action, id: `${companion.id}:${action.id}`, baseId: action.id, actorUuid: companion.uuid, ownerActor: companion, name: `${action.name}`, tags: [...action.tags, companion.name], category: companion.name })));
-  return [...own, ...companions];
+  return [...own, ...commandActions(actor), ...companions];
 }
 
 export function buildHudContext(actor, state = {}, { spellData = [] } = {}) {
@@ -550,6 +554,7 @@ export function buildHudContext(actor, state = {}, { spellData = [] } = {}) {
     messageModes: state.rtab === "chat" ? messageModesContext() : [],
     chatTools: state.rtab === "chat" ? chatLogTools() : null,
     counts: { held: held.length, plan: planned.length, history: history.length },
+    switches: creatureSwitches(actor),
     held, planned, history,
     shortcuts: { recall: recall && presentation.selected && presentation.actor?.type === "npc" ? recall.id : "", scan: presentation.selected ? "target" : "" }
   };

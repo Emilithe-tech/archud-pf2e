@@ -14,6 +14,7 @@ import { registerWindows } from "./hud/windows.mjs";
 import { registerDamageRelay } from "./hud/damage-relay.mjs";
 import { registerIncoming } from "./hud/incoming.mjs";
 import { registerDeletedActions } from "./hud/undo.mjs";
+import { queuePlayerList, registerPlayerList } from "./hud/player-list.mjs";
 import { registerSettings } from "./settings.mjs";
 
 /**
@@ -57,9 +58,11 @@ Hooks.once("init", async () => {
   registerDyingAutomation();
   // A hit's damage waits on the creature it hit until it's applied.
   registerIncoming();
+  // The player list above the HUD and the exploration bar.
+  registerPlayerList();
   // The one button: on/off, right-click for settings.
   registerPower();
-  Object.assign(game.arcHud, { applyPower, openSettings: openConfig, closeSettings: closeConfig, openConfig, refreshConfig, runSteps });
+  Object.assign(game.arcHud, { applyPower, openSettings: openConfig, closeSettings: closeConfig, openConfig, refreshConfig, runSteps, syncPlayerList: queuePlayerList });
   // The settings window: a button in Foundry's Configure Settings too.
   registerConfigMenu();
   await foundry.applications.handlebars.loadTemplates([...PART_TEMPLATES, ...PARTIALS, EXPLORE_TEMPLATE, WINDOW_TEMPLATE, ...WINDOW_PARTIALS, ORDER_TEMPLATE]);

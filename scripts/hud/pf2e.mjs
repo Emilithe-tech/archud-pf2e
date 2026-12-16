@@ -176,6 +176,14 @@ export function playersCanSeeName(token) {
   return true;
 }
 
+/** A token's name as this user may see it: a hidden NPC name reads "Unknown Creature" for players. */
+export function visibleName(token, name = null) {
+  const document = token?.document ?? token;
+  const shown = name ?? document?.name ?? document?.actor?.name ?? "";
+  if (!document || globalThis.game?.user?.isGM || playersCanSeeName(document)) return shown;
+  return globalThis.game?.i18n?.localize?.("ARCHUD.ActionHud.TargetPanel.UnknownName") ?? "Unknown Creature";
+}
+
 export function strikesOf(actor) {
   return list(actor?.system?.actions).filter(Boolean);
 }

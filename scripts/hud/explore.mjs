@@ -4,6 +4,7 @@
  * plate), then Checks, Skills and Downtime, each a menu of rolls, and the exploration activity, whose menu also holds
  * the exploration checks. Foundry's hotbar stays. Rolls go through PF2e as from the sheet.
  */
+import { queuePlayerList, watchCover } from "./player-list.mjs";
 import { MODULE_ID, number, setting } from "./constants.mjs";
 import { combatantForActor } from "./economy.mjs";
 import { composerEvent } from "./execution.mjs";
@@ -262,6 +263,8 @@ export class ArcExplore extends HandlebarsApplicationMixin(ApplicationV2) {
     document.body?.classList.add("arc-explore-active");
     applyCurrentTheme(this.element, this.actor);
     this.syncScale();
+    watchCover(this.element);
+    queuePlayerList();
     trimPortraits(this.element);
     // a click anywhere else closes an open menu
     if (!this.#outside && globalThis.document?.addEventListener) {
@@ -278,7 +281,9 @@ export class ArcExplore extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.#outside) document.removeEventListener?.("pointerdown", this.#outside, true);
     this.#outside = null;
     document.body?.classList.remove("arc-explore-active");
-    return super.close({ animate: false, ...options });
+    const result = await super.close({ animate: false, ...options });
+    queuePlayerList();
+    return result;
   }
 
   syncScale() {

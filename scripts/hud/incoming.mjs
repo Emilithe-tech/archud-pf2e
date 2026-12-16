@@ -11,6 +11,8 @@
 import { MODULE_ID, number, setting } from "./constants.mjs";
 import { resultsVisible } from "./chat.mjs";
 import { APPLY_KINDS, applyRoll } from "./damage-relay.mjs";
+import { getCombatEconomy } from "./economy.mjs";
+import { spendHudReaction } from "./execution.mjs";
 import { attackLabel, degreeId } from "./outcomes.mjs";
 import { isLeadWindow } from "./windows.mjs";
 
@@ -100,10 +102,11 @@ export function attackFor(message, { messages = globalThis.game?.messages } = {}
   return null;
 }
 
-/** Whether the creature can Shield Block right now: a raised shield that isn't broken. */
-export function canBlock(actor) {
+/** Whether the creature can Shield Block right now: a raised shield that isn't broken, and in an encounter a reaction left. */
+export function canBlock(actor, { economy = getCombatEconomy(actor), enforce = setting("enforceEconomy", true) } = {}) {
   const shield = actor?.attributes?.shield;
-  return Boolean(shield?.raised && !shield.broken && !shield.destroyed);
+  if (!shield?.raised || shield.broken || shield.destroyed) return false;
+  return !enforce || !economy || economy.reactions > 0;
 }
 
 /** What a hit's card says about it: who made it with what, the attack's result and total, and the damage. */
@@ -241,7 +244,12 @@ export async function applyIncoming(actor, id, { multiplier = 1, shieldBlock = f
   const hit = damageTarget(entry.message);
   const tokenDocument = hit?.tokenDocument ?? actor.getActiveTokens?.(true, true)?.[0] ?? null;
   if (!tokenDocument) return false;
-  return applyRoll({ roll: entry.message.rolls[0], tokenDocument, multiplier, item: entry.message.item ?? null, shieldBlock, sourceId: entry.id });
+  const blocking = Boolean(shieldBlock) && multiplier > 0 && canBlock(actor);
+  const shieldImg = actor.heldShield?.img ?? "";
+  const applied = await applyRoll({ roll: entry.message.rolls[0], tokenDocument, multiplier, item: entry.message.item ?? null, shieldBlock: blocking, sourceId: entry.id });
+  // Shield Block is a reaction: blocking spends it.
+  if (applied && blocking) await spendHudReaction(actor, { name: word("PF2E.DamageButton.ShieldBlockContext", "Shield Block"), img: shieldImg });
+  return applied;
 }
 
 /** When a combat ends, the hits still waiting on its creatures go with it. */

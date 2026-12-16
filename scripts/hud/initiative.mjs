@@ -26,7 +26,8 @@ export function initiativeKinds(actor) {
 export function initiativeContext(actor, state = {}) {
   const combat = globalThis.game?.combat;
   const combatant = combatantForActor(actor, combat);
-  if (!combat || !combatant) return null;
+  // A companion acts on its master's turn: no initiative of its own to roll.
+  if (!combat || !combatant || combatant.isSeat) return null;
   const needsRoll = combatant.initiative === null || combatant.initiative === undefined;
   if (combat.started && !needsRoll) return null;
   const user = globalThis.game?.user;

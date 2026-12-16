@@ -213,7 +213,7 @@ export function getTargetIntelPresentation(token, { viewerActor = null, user = g
     mode,
     modeLabel: REVEAL_MODE_LABELS[mode],
     ally,
-    name: canSeeName ? actor.name : "Unknown Creature",
+    name: canSeeName ? actor.name : globalThis.game?.i18n?.localize?.("ARCHUD.ActionHud.TargetPanel.UnknownName") ?? "Unknown Creature",
     img: actor.img,
     level: has("level") ? actorLevel(actor) : null,
     health,

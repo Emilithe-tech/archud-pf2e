@@ -4,6 +4,7 @@
  * exploration bar. Right-click opens ArcHUD's settings window (config.mjs). The quick menu that used to open beside the
  * button is gone; the window's sections are built from the rows here.
  */
+import { PERFORMANCE_STATS, PLAYER_LISTS } from "./player-list.mjs";
 import { DEFAULT_RECALL_ORDER, HEALTH_INDICATION_LABELS, MODULE_ID, REVEAL_MODES, REVEAL_MODE_LABELS, setting } from "./constants.mjs";
 import { HEIGHT_PRESETS, SCALE_PRESETS, heightPct, heightPx, heightText, parseHeight, parseScale, scaleOf } from "./sizes.mjs";
 
@@ -113,6 +114,8 @@ function heightRow(key, open, { windowHeight = globalThis.innerHeight || 1080, s
  */
 export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo = null, windowHeight, scale } = {}) {
   const layout = String(setting("playerAllLayout", "rows"));
+  const perf = String(setting("performanceStats", "both"));
+  const users = String(setting("playerList", "active"));
   const mode = String(setting("revealMode", "recall-knowledge"));
   const order = recallOrder(setting("recallOrder", DEFAULT_RECALL_ORDER));
   const hudScale = scale ?? (Number(globalThis.game?.arcHud?.hud?.state?.scale) || 1);
@@ -127,6 +130,8 @@ export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo =
       row("playerAllLayout", "pics", { options: ALL_LAYOUTS.map(value => ({ value, label: S(`Layout.${value}`), on: value === layout })) }),
       { ...toggle("autoShow"), ...head("show", "fa-eye") },
       toggle("exploreBar"),
+      row("performanceStats", "select", { options: PERFORMANCE_STATS.map(value => ({ value, label: S(`Perf.${value}`), on: value === perf })) }),
+      row("playerList", "select", { options: PLAYER_LISTS.map(value => ({ value, label: S(`Users.${value}`), on: value === users })) }),
       { ...toggle("flyTextHero"), ...head("rolls", "fa-dice-d20") },
       toggle("flyTextTarget"),
       toggle("autoRollStrikeDamage"), toggle("autoPlaceAbilityArea"), toggle("autoRollAbilityDamage")

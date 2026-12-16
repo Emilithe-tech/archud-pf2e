@@ -10,10 +10,11 @@ import { mapIndex } from "./economy.mjs";
 import { defaultStatistic, findStrike, loadedRounds, reloadActions, spellVariantActions, spellVariants, statisticOptions, strikeUsage, weaponAuxiliaries } from "./execution.mjs";
 import { HOLD_COST, HOLD_TRIGGERS, canReady } from "./held.mjs";
 import { APPLY_KINDS, canApplyTo } from "./damage-relay.mjs";
-import { activeConditions, armorClass, immunitiesWeaknessesResistances, pf2eActions, saveModifier } from "./pf2e.mjs";
+import { activeConditions, armorClass, immunitiesWeaknessesResistances, pf2eActions, saveModifier, visibleName } from "./pf2e.mjs";
 import { creatureKey, iwrSlug, knownFacts, partyKey } from "./target-intel.mjs";
 import { actorArt, costOf, heroGauges, tokenDistance, actorToken } from "./projection.mjs";
 import { spellSummary } from "./spells.mjs";
+import { orderChoice, orderChoices, orderTrait } from "./companion-hud.mjs";
 import { partyCards } from "./party.mjs";
 import { attackLabel, damageForTarget, heroRerollable, mustRollDamage, regionTokens, saveLabel, spellHeals, wantedDamage, weaponToggles } from "./outcomes.mjs";
 
@@ -177,11 +178,7 @@ function rangeFeet(value) {
 /** Everyone you have targeted, by the names your table can see. */
 function targetNames(env) {
   const tokens = env.tokens ?? (env.token ? [env.token] : []);
-  return tokens.map(token => {
-    const document = token?.document ?? token;
-    const visible = globalThis.game?.user?.isGM || document?.playersCanSeeName !== false;
-    return visible ? (document?.name ?? token?.actor?.name ?? "") : L(P("Creature"));
-  }).filter(Boolean);
+  return tokens.map(token => visibleName(token)).filter(Boolean);
 }
 
 function targetChip(env, { range = 0 } = {}) {
@@ -762,12 +759,43 @@ const ACTION_ICONS = Object.freeze({
   sustain: "fa-solid fa-hourglass-half", "seek-cover": "fa-solid fa-shield-halved", "squeeze": "fa-solid fa-arrows-left-right-to-line", "follow-the-expert": "fa-solid fa-person-walking-arrow-right"
 });
 
+const ORDER_ICONS = Object.freeze({ animal: "fa-solid fa-paw", construct: "fa-solid fa-robot", thrall: "fa-solid fa-skull" });
+
+/**
+ * A command action's creature: a picker when there is more than one to order, its name where the target would be.
+ * own: it's one of the commander's minions, commanded without a check.
+ */
+function orderView(owner, action, selections, env) {
+  const trait = orderTrait(action);
+  const choices = trait ? orderChoices(owner, trait) : [];
+  if (!choices.length) return null;
+  const chosen = orderChoice(choices, selections.companion, env.tokens?.length ? env.tokens : env.token ? [env.token] : []);
+  const icon = ORDER_ICONS[trait];
+  const already = choice => F("ARCHUD.ActionHud.Companion.Already", { name: choice.name });
+  return {
+    chosen,
+    own: Boolean(chosen.card),
+    group: choices.length > 1 ? pickGroup("companion", L(P("Creature")), "companion", choices.map(choice => ({
+      value: choice.uuid, label: choice.name, img: choice.img, icon, locked: choice.commanded, tooltip: choice.commanded ? already(choice) : ""
+    })), chosen.uuid) : null,
+    chip: { id: "target", icon, value: chosen.name, label: chosen.commanded ? L("ARCHUD.ActionHud.Companion.Commanded") : "", tone: chosen.commanded ? "bad" : "" },
+    reason: chosen.commanded ? already(chosen) : ""
+  };
+}
+
+/** The footer for an order to a creature already commanded this turn. */
+function orderFoot(footer, order) {
+  return order?.reason ? { ...footer, primary: { ...footer.primary, disabled: true, reason: order.reason } } : footer;
+}
+
 function systemComposer(owner, action, state, env) {
   const selections = state.selections ?? {};
-  const statistics = statisticOptions(owner, action, env.target);
+  const order = orderView(owner, action, selections, env);
+  // Commanding your own animal companion needs no Nature check.
+  const statistics = order?.own ? [] : statisticOptions(owner, action, env.target);
   const chosen = statistics.find(option => option.slug === selections.statistic) ?? defaultStatistic(statistics);
   const variants = action.variants ?? [];
-  const groups = [];
+  const groups = order?.group ? [order.group] : [];
   if (statistics.length > 1) {
     groups.push(pickGroup("statistic", L(P("Skill")), "statistic", statistics.map(option => ({
       value: option.slug, label: option.mod === null ? "—" : signed(option.mod), icon: option.suggested ? "fa-solid fa-star" : "fa-solid fa-dice-d20", sub: option.label,
@@ -778,16 +806,16 @@ function systemComposer(owner, action, state, env) {
     groups.push(pickGroup("variant", L(P("Variant")), "variant", variants.map(variant => ({ value: variant.slug, label: variant.name, icon: "fa-solid fa-code-branch", top: variant.cost && /^[1-3]$/.test(String(variant.cost)) ? chevrons(variant.cost) : null })), selections.variant || variants[0]?.slug));
   }
   const map = action.attack ? [0, -5, -10][mapIndex(env.ownerEconomy)] : 0;
-  const rolls = statistics.length > 0 || Boolean(action.statistics?.length);
+  const rolls = !order?.own && (statistics.length > 0 || Boolean(action.statistics?.length));
   const mod = chosen?.mod === null || chosen?.mod === undefined ? chosen?.mod : number(chosen.mod) + bonusOf(selections);
   const isRecall = action.actionSlug === "recall-knowledge";
   const pf2e = globalThis.game?.pf2e?.actions?.get?.(action.actionSlug);
   // The DC to beat: Recall Knowledge's for the GM; otherwise the target's defense the action names (Demoralize → Will),
   // shown once the party knows it (Intel) or to the GM.
-  const against = defenseDC(env, pf2e?.difficultyClass);
+  const against = order ? null : defenseDC(env, pf2e?.difficultyClass);
   const dc = isRecall ? (globalThis.game?.user?.isGM ? env.target?.identificationDCs?.standard?.dc : null) : against?.dc ?? null;
   const description = pf2e?.description ? L(pf2e.description) : "";
-  let footer = foot(owner, action, { ...selections, statistic: chosen?.slug }, { verb: P("Use") });
+  let footer = orderFoot(foot(owner, action, { ...selections, statistic: chosen?.slug }, { verb: P("Use") }), order);
   // PF2e's actions take extra modifiers and a secret roll from the HUD, but not fortune or misfortune.
   if (rolls) footer.rollBar = rollBar(selections, { fortune: false });
   if (isRecall && !env.token) footer.primary = { ...footer.primary, disabled: true, reason: L("ARCHUD.ActionHud.Shortcuts.NoScan") };
@@ -807,7 +835,7 @@ function systemComposer(owner, action, state, env) {
     chips: [
       mod === null || mod === undefined ? null : { id: "hit", value: signed(number(mod) + map), label: chosen?.label ?? L(P("Check")), rows: [{ label: chosen.label, value: signed(chosen.mod) }, ...(action.attack ? [{ label: L("ARCHUD.ActionHud.AttackRoll.MultiAttack"), value: map ? signed(map) : "0" }] : []), ...bonusRow(selections)] },
       dc ? { id: "dc", icon: "fa-solid fa-shield-halved", value: F(P("DC"), { dc }), label: against?.label ?? "", tone: "" } : null,
-      targetChip(env)
+      order?.chip ?? targetChip(env)
     ].filter(Boolean),
     art: {
       img: ownImage(action.img), icon: ACTION_ICONS[action.actionSlug] ?? "fa-solid fa-person-walking", color: `var(--ah-k-${hudKindOf(action)})`,
@@ -822,9 +850,14 @@ function systemComposer(owner, action, state, env) {
     out,
     mapTag: action.attack ? mapTagFor(env.ownerEconomy) : null,
     // the skill shown as chosen is the one Use rolls, clicked or not
-    defaults: chosen && (statistics.length > 1 || isRecall) ? { statistic: chosen.slug } : null,
+    defaults: orderDefaults(order, chosen && (statistics.length > 1 || isRecall) ? { statistic: chosen.slug } : null),
     foot: footer
   };
+}
+
+/** What Use takes when nothing was clicked: the creature shown as chosen, with any other defaults. */
+function orderDefaults(order, defaults) {
+  return order ? { ...(defaults ?? {}), companion: order.chosen.uuid } : defaults;
 }
 
 /** A spell's outcome column. */
@@ -914,6 +947,7 @@ function defenseDC(env, statistic) {
 
 function itemComposer(owner, action, state, env) {
   const selections = state.selections ?? {};
+  const order = orderView(owner, action, selections, env);
   const item = owner?.items?.get?.(action.itemId);
   const traits = (action.traits ?? []).slice(0, 4).map(titleCase).join(" · ");
   return {
@@ -922,18 +956,19 @@ function itemComposer(owner, action, state, env) {
     chips: [
       action.frequency?.max ? { id: "freq", icon: "fa-solid fa-hourglass-half", value: F(P("Uses"), { value: action.frequency.value, max: action.frequency.max }), label: L(P("Frequency")), tone: action.frequency.value ? "ok" : "bad" } : null,
       action.kind === "consumable" ? { id: "qty", icon: "fa-solid fa-boxes-stacked", value: F(P("Quantity"), { count: action.quantity }), label: "", tone: "" } : null,
-      targetChip(env)
+      order?.chip ?? targetChip(env)
     ].filter(Boolean),
     art: {
       img: ownImage(action.img), icon: action.kind === "consumable" ? "fa-solid fa-flask" : "fa-solid fa-medal", color: `var(--ah-k-${hudKindOf(action)})`,
       big: "", small: "", artline: artLine(costOf(action, selections), (action.traits ?? []).map(traitLabel)),
       nums: null, views: views(state, [{ id: "quick", label: "ARCHUD.ActionHud.Views.quick", icon: "fa-solid fa-image" }]).tabs, rows: null
     },
-    groups: [],
+    groups: order?.group ? [order.group] : [],
     summary: "",
     desc: summaryText(stripHtml(item?.system?.description?.value, 2000)),
     rules: rulesBlocks(item?.system?.description?.value),
-    foot: { ...foot(owner, action, selections, { verb: P("Use") }), ...(item ? { secondary: sheetButton() } : {}) }
+    defaults: orderDefaults(order, null),
+    foot: { ...orderFoot(foot(owner, action, selections, { verb: P("Use") }), order), ...(item ? { secondary: sheetButton() } : {}) }
   };
 }
 
@@ -1149,7 +1184,7 @@ function planComposer(state, env) {
     const name = reload !== null ? F(P("ReloadLabel"), { weapon: action?.name ?? "" }) : action?.name ?? entry.actionId;
     return { id: entry.id, step: index + 1, name, icon: reload !== null ? "fa-solid fa-arrows-rotate" : "fa-solid fa-list-check",
       cost: reload !== null ? { actions: true, count: reload } : action ? costOf(action, entry.selections) : null, missing: !action,
-      targets: entry.targets.map(target => target.name).join(", ") };
+      targets: entry.targets.map(target => visibleName(globalThis.fromUuidSync?.(target.uuid) ?? null, target.name)).join(", ") };
   });
   const total = entries.reduce((sum, entry) => sum + (entry.cost?.actions ? entry.cost.count : 0), 0);
   return listComposer("plan", entries, {

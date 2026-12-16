@@ -2,6 +2,36 @@
 
 Versions are X.Y.Z: Y goes up for new features, Z for bug fixes. Changes not released yet go under the next version's heading.
 
+## 1.2.0
+
+### Added
+- A player list above the HUD and the exploration bar, as wide as the portrait and in the HUD's theme (PF2e Sheet's parchment and red band unless you pick another). The arrow in its header shows everyone, and minimize on the header's right hides the players, leaving your ping and FPS. Each user takes two lines, their name and then their character's, so long names wrap instead of being cut. Every other online user's ping shows beside their character (amber when fair, red when poor); your own ping and FPS sit on the bottom row. Right-clicking a user opens Foundry's own user menu, as in Foundry's list.
+- Display › **Display performance information**: On, FPS only, Ping only or Off. Off shows neither.
+- Display › **Display other users**: Off, Active only or All, for who the list shows. Its arrow shows everyone either way.
+- Companions in combat: an animal companion, a familiar, a summoned creature or an eidolon has its own HUD on its master's turn. Their faces sit in the bar beside Held, Plan and History, with the actions they have left; a click opens their HUD, and the master's face there goes back.
+- **Command** a minion: a card on the master's HUD (1 action) gives it its 2 actions for the turn and opens its HUD. On the minion's HUD, Command sits where End Turn is until it's commanded, then **Back** to the master. Undo, or deleting the command's chat card, takes it back.
+
+### Changed
+- The exploration bar's portrait is the same size as the combat HUD's.
+- The bar under the cards: the category tabs, then More, then the companions' faces; Held, Plan and History at the far end, then Macros.
+- The note above the cards for an activity in progress has no info icon, and Command an Animal (or a Construct, or a Thrall) no longer opens one: the actions its text lists are the creature's, not yours.
+
+### Fixed
+- The HUD and the exploration bar hid Foundry's player list, so the ping, the FPS and the other users were gone while they showed. The new player list shows them.
+- Companions never entered combat mode: PF2e keeps minions and eidolons out of the combat tracker, so selecting one showed no HUD ([#4](https://github.com/Emilithe-tech/archud-pf2e/issues/4)). They now act on their master's turn by PF2e's rules. A minion has no actions until commanded, then 2, and no reactions; one that acts on its own (a mature companion, a familiar with Independent) has 1 without a command. Command an Animal commands it too. An eidolon shares its summoner's actions, reaction and multiple attack penalty.
+- A companion's movement never counted: Foundry records moves only for creatures in the combat tracker, so its movement bar stayed full and its Strides cost nothing. A companion's moves are now recorded like a combatant's, spend its actions and show on Foundry's ruler, and are cleared at each turn's start and when the combat ends.
+- Command an Animal from the HUD spent the action and commanded nothing. Command an Animal, Command a Construct and Command a Thrall now ask which creature when you have more than one of that kind (the targeted one is picked first). For your own animal companion or construct, Use commands it without a Nature check and opens its HUD; for a thrall, Use selects it.
+- At a large HUD size the rail's tabs squeezed together and ran under the companion faces. A chosen HUD size now stops where the window runs out of room for the HUD's layout, and the tabs that still don't fit go into a **More** menu at the end of the row; the open tab always stays in the row.
+
+## 1.1.1
+
+### Fixed
+- Recall Knowledge from the HUD on a targeted creature revealed nothing with **Recall Knowledge** reveals on: PF2e left the target and DC out of the check. The roll now uses the creature's DC (its Lore DC for a Lore skill), and a success reveals the next fact for the party.
+- Block on the incoming damage card and in the Damage Queue didn't spend the creature's reaction. Blocking now spends it, adds Shield Block to History (Undo gives the reaction back), and Block isn't offered once the reaction is used.
+- An action with an effect of its own, such as Raise a Shield, spent its action from the HUD but left the effect on its chat card to apply by hand, so the shield stayed down. The HUD now applies the effect and marks the card as applied.
+- Rolling initiative from the exploration bar's Checks to join an encounter that hadn't started left no HUD on screen until the encounter began. The HUD now shows, waiting for the encounter, as soon as the creature joins.
+- A creature with its name hidden from players showed its name in the Plan rows, the turn order tooltip, HUD chat and the Target intel notice. Players now see Unknown Creature there, as in the target panel, and PF2e's "takes damage" line in HUD chat says "the target", as PF2e's own card does.
+
 ## 1.1.0
 
 ### Added

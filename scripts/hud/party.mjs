@@ -7,7 +7,7 @@
  */
 import { number } from "./constants.mjs";
 import { combatantForActor, isActiveCombatant, mapIndex } from "./economy.mjs";
-import { activeConditions, actorLevel, armorClass, heroPoints, hitPoints, partyFor, partyMembers, perceptionModifier } from "./pf2e.mjs";
+import { activeConditions, actorLevel, armorClass, heroPoints, hitPoints, partyFor, partyMembers, perceptionModifier, visibleName } from "./pf2e.mjs";
 
 const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 const F = (key, data) => globalThis.game?.i18n?.format?.(key, data) ?? key;
@@ -63,16 +63,18 @@ export function turnOrder(actor, economy, combat = globalThis.game?.combat, user
   const rolled = Number.isFinite(combatant.initiative);
   const index = economy ? mapIndex(economy) : 0;
   const map = yours && index ? (index === 1 ? "−5" : "−10") : "";
-  const order = turns.map((turn, at) => ({ name: turn.name, initiative: Number.isFinite(turn.initiative) ? turn.initiative : null, you: at === place, current: at === current, done: current >= 0 && at < current }));
+  const order = turns.map((turn, at) => ({ name: visibleName(turn.token, turn.name), initiative: Number.isFinite(turn.initiative) ? turn.initiative : null, you: at === place, current: at === current, done: current >= 0 && at < current }));
   const tip = [
     rolled ? F(T("TipInit"), { value: combatant.initiative, place: ordinal(place + 1), total }) : L(T("TipNoInit")),
-    yours ? L(T("TipYours")) : until ? F(T("TipUntil"), { count: until }) : "",
+    yours ? (combatant.isSeat ? F("ARCHUD.ActionHud.Companion.Turn", { name: combatant.master?.actor?.name ?? "" }) : L(T("TipYours"))) : until ? F(T("TipUntil"), { count: until }) : "",
     map ? F(T("TipMap"), { value: map }) : "",
     order.map((entry, at) => `${at + 1}. ${entry.name}${entry.initiative === null ? "" : ` ${entry.initiative}`}${entry.you ? ` (${L(T("You"))})` : ""}`).join(" · ")
   ].filter(Boolean).join(". ");
   return {
     initiative: rolled ? String(combatant.initiative) : "—", rolled, place: place >= 0 ? ordinal(place + 1) : "", total, yours, until,
-    map, mapOff: !map, order, tip
+    map, mapOff: !map, order, tip,
+    // a companion's turn is its master's
+    whose: combatant.isSeat ? F("ARCHUD.ActionHud.Companion.Turn", { name: combatant.master?.actor?.name ?? "" }) : ""
   };
 }
 

@@ -3,13 +3,18 @@
  * turn's economy, the action tabs and shortcuts. Shown during combat for the creature the user is acting as. The rules
  * underneath are PF2e's.
  */
+import { commandedBy, companionsOf, isCommandAnAnimal } from "./companions.mjs";
+import { commandActions, orderChoice, orderChoices, orderTrait, switchTo, tokenOf } from "./companion-hud.mjs";
+import { closeTabMenu, fitRailTabs, toggleTabMenu } from "./rail-fit.mjs";
+import { clearCompanionMovement, patchMovementHistory } from "./companion-movement.mjs";
+import { queuePlayerList, watchCover } from "./player-list.mjs";
 import { MODULE_ID, setting } from "./constants.mjs";
 import { asHud } from "./sheet-sync.mjs";
 import { isLeadWindow } from "./windows.mjs";
 import { FAVORITE_FILTERS, HUD_TABS, HUD_TIMING_FILTERS, OPEN_SEARCH_TABS } from "./catalog.mjs";
 import { CHAT_MIN_HEIGHT, clearChatLog, exportChatLog, getChatLayout, nextChatSnap, openFullCard, setChatLayout, setMessageMode } from "./chat.mjs";
 import { buildComposer, conditionText, creatureRowRules, strikeFormulas, strikeOutcomeCard } from "./composers.mjs";
-import { combatantForActor, economyCycleKey, ensureCombatEconomy, getCombatEconomy, resetCombatEconomy } from "./economy.mjs";
+import { combatantForActor, commandCompanion, economyCycleKey, ensureCombatEconomy, getCombatEconomy, resetCombatEconomy } from "./economy.mjs";
 import { composerEvent, executeHudAction, findHudAction, findStrike, spendHudActions, strikeUsage } from "./execution.mjs";
 import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, mustRollDamage, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollDamageAfterStrike, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
 import { getTargetIntelPresentation, isAlly } from "./target-intel.mjs";
@@ -90,23 +95,46 @@ const TURN_TOGGLES = "turnToggles";
 async function rememberTurnToggle(actor, toggle, on) {
   const combatant = combatantForActor(actor);
   if (!combatant) return;
-  const list = (combatant.getFlag?.(MODULE_ID, TURN_TOGGLES) ?? []).filter(entry => !(entry.domain === toggle.domain && entry.option === toggle.option));
-  if (on) list.push(toggle);
+  const list = (combatant.getFlag?.(MODULE_ID, TURN_TOGGLES) ?? []).filter(entry => !(entry.domain === toggle.domain && entry.option === toggle.option && (entry.actorUuid ?? "") === (actor.uuid ?? "")));
+  // (an eidolon's toggles share its summoner's list, so each says whose it is)
+  if (on) list.push({ ...toggle, actorUuid: actor.uuid ?? "" });
   try { await combatant.setFlag(MODULE_ID, TURN_TOGGLES, list); } catch (error) { console.warn(`${MODULE_ID} | Couldn't remember ${toggle.option}`, error); }
 }
 
 /** When the turn passes, switch off what the creature whose turn it was switched on "until the end of your turn". */
 async function endTurnToggles(combat) {
+  const switchOff = async (actor, list) => {
+    for (const toggle of list) {
+      const owner = (toggle.actorUuid && globalThis.fromUuidSync?.(toggle.actorUuid)) || actor;
+      if (!owner?.toggleRollOption) continue;
+      try { await owner.toggleRollOption(toggle.domain, toggle.option, toggle.itemId, false); } catch (error) { console.warn(`${MODULE_ID} | Couldn't switch off ${toggle.option}`, error); }
+    }
+  };
   for (const combatant of combat?.combatants ?? []) {
-    const list = combatant.getFlag?.(MODULE_ID, TURN_TOGGLES) ?? [];
-    if (!list.length || combatant.id === combat.combatant?.id) continue;
+    if (combatant.id === combat.combatant?.id) continue;
     const actor = combatant.actor;
     const responsible = (game.users.activeGM ? game.users.activeGM.id === game.user.id : actor?.isOwner) && isLeadWindow();
-    if (!responsible || !actor?.toggleRollOption) continue;
-    for (const toggle of list) {
-      try { await actor.toggleRollOption(toggle.domain, toggle.option, toggle.itemId, false); } catch (error) { console.warn(`${MODULE_ID} | Couldn't switch off ${toggle.option}`, error); }
+    if (!responsible) continue;
+    const list = combatant.getFlag?.(MODULE_ID, TURN_TOGGLES) ?? [];
+    if (list.length) {
+      await switchOff(actor, list);
+      await combatant.unsetFlag?.(MODULE_ID, TURN_TOGGLES);
     }
-    await combatant.unsetFlag?.(MODULE_ID, TURN_TOGGLES);
+    // a minion's own toggles, kept with its seat on this combatant
+    for (const [key, seat] of Object.entries(combatant.flags?.[MODULE_ID]?.companions ?? {})) {
+      const own = seat?.[TURN_TOGGLES] ?? [];
+      if (!own.length) continue;
+      await switchOff(null, own);
+      await combatant.update({ [`flags.${MODULE_ID}.companions.${key}.${TURN_TOGGLES}`]: [] });
+    }
+  }
+}
+
+/** A master's turn starts: its companions' seats start their turn too (a minion's actions, an eidolon's movement). */
+async function startCompanionTurns(combatant, combat) {
+  for (const actor of companionsOf(combatant?.actor, { combat })) {
+    const seat = combatantForActor(actor, combat);
+    if (seat?.isSeat) await resetCombatEconomy(seat, combat);
   }
 }
 
@@ -117,7 +145,8 @@ const HUD_MIN_WIDTH = 1560;
 function hudScale(rightInset) {
   const chosen = String(setting("actionHudScale", "auto") ?? "auto");
   const fixed = Number(chosen);
-  if (chosen !== "auto" && Number.isFinite(fixed) && fixed > 0) return fixed;
+  // A chosen size, as far as the window allows: never so big that the HUD is narrower inside than its layout needs.
+  if (chosen !== "auto" && Number.isFinite(fixed) && fixed > 0) return Math.round(Math.max(0.5, Math.min(fixed, (window.innerWidth - rightInset) / HUD_MIN_WIDTH)) * 100) / 100;
   const fit = Math.min(window.innerHeight / HUD_BASE_HEIGHT, (window.innerWidth - rightInset) / HUD_MIN_WIDTH);
   // Below 1920×1080 the HUD shrinks to fit rather than running off the screen (a 1366×768 laptop gets ~0.7).
   return Number.isFinite(fit) ? Math.round(Math.max(0.5, Math.min(2, fit)) * 100) / 100 : 1;
@@ -183,6 +212,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       pinMember: ArcHud.#onPinMember,
       openLayer: ArcHud.#onOpenLayer,
       setTab: ArcHud.#onSetTab,
+      openTabMenu: ArcHud.#onOpenTabMenu,
       setTiming: ArcHud.#onSetTiming,
       setFavFilter: ArcHud.#onSetFavFilter,
       setSpellRank: ArcHud.#onSetSpellRank,
@@ -191,6 +221,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       closeSearch: ArcHud.#onCloseSearch,
       page: ArcHud.#onPage,
       useCard: ArcHud.#onUseCard,
+      switchCreature: ArcHud.#onSwitchCreature,
+      commandCompanion: ArcHud.#onCommandCompanion,
       applyDamage: ArcHud.#onApplyDamage,
       openIncoming: ArcHud.#onOpenIncoming,
       closeIncoming: ArcHud.#onCloseIncoming,
@@ -547,10 +579,13 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _onRender(context, options) {
     super._onRender(context, options);
     document.body?.classList.add("arc-hud-active");
+    watchCover(this.element);
+    queuePlayerList();
     this.#motion.clear();
     this.#restoreChat();
     const before = this.#railBefore;
     this.#railBefore = null;
+    fitRailTabs(this.element);
     if (before && this.element) playTabs(this.element, before, this.state.scale || 1);
     const tooltip = game.tooltip;
     if (tooltip?.element && !tooltip.element.isConnected) tooltip.deactivate?.();
@@ -904,6 +939,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const scale = hudScale(inset);
     this.element.style.setProperty("--ah-right-inset", `${inset}px`);
     this.element.style.setProperty("--ah-scale", String(scale));
+    fitRailTabs(this.element);
     // the composer's minimum and maximum height (Display page: px, or % of the window that follows it; the stylesheet keeps
     // the maximum inside the window and never under the minimum)
     this.element.style.setProperty("--ah-panel-lo", heightCss(setting("panelMin", "326")));
@@ -962,8 +998,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   refresh(parts = null) {
     if (!game.combat || !isOn()) return this.rendered ? this.close() : null;
     const actor = controlledCombatActor(this.actor);
-    if (!actor || !sameActor(actor, this.actor)) return this.showForCombat();
-    if (!this.rendered) return null;
+    // Closed while the creature wasn't in the encounter yet (it rolled initiative to join): it shows now.
+    if (!actor || !sameActor(actor, this.actor) || !this.rendered) return this.showForCombat();
     if (this.#takePendingIntel()) return this.render({ parts: ["main", "target", "rail"] });
     const mapped = mapHudParts(parts);
     return this.render(mapped?.length ? { parts: mapped } : { force: true });
@@ -974,8 +1010,10 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       this.element.classList.add("leaving");
       await new Promise(resolve => window.setTimeout(resolve, 180));
     }
+    closeTabMenu();
     const result = await super.close({ animate: false, ...options });
     document.body?.classList.remove("arc-hud-active");
+    queuePlayerList();
     return result;
   }
 
@@ -1155,6 +1193,14 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ---------- middle: tabs, cards, search ---------- */
 
+  /**
+   * The More button at the end of the tabs: the tabs that don't fit in the rail.
+   * @this {ArcHud}
+   */
+  static #onOpenTabMenu(event, target) {
+    toggleTabMenu(this.element, target);
+  }
+
   /** @this {ArcHud} */
   static async #onSetTab(event, target) {
     const tab = target.dataset.tab;
@@ -1258,10 +1304,39 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const action = this.#action(id);
     if (!action) return;
+    // Command a companion: given at once, then its HUD.
+    if (action.kind === "command") return this.#command(this.actor, action);
     // A macro opens on what it does; Run plays it.
     if (action.kind === "macro") return this.#openComposer({ kind: "macro", macroId: action.macroId, actionId: "" });
     // Strikes open on the Strike, or on Reload when the weapon is empty.
     this.#openComposer({ kind: "action", actionId: action.id, sub: "" });
+  }
+
+  /**
+   * The rail's faces: the HUD follows the creature whose token is controlled, so this takes control of it.
+   * @this {ArcHud}
+   */
+  static #onSwitchCreature(event, target) {
+    switchTo(target.dataset.tokenId);
+  }
+
+  /**
+   * Command on a companion's HUD: 1 of its master's actions.
+   * @this {ArcHud}
+   */
+  static async #onCommandCompanion() {
+    const seat = combatantForActor(this.actor);
+    const master = seat?.isSeat ? seat.master?.actor : null;
+    const action = commandActions(master).find(entry => entry.companionUuid === this.actor?.uuid);
+    if (master && action) await this.#command(master, action, { open: false });
+  }
+
+  async #command(master, action, { open = true } = {}) {
+    const result = await executeHudAction(master, action, { targetToken: null });
+    if (!result?.success) return;
+    const token = tokenOf(action.companion);
+    if (open && token) switchTo(token.id);
+    else this.render({ parts: ["hero", "main", "rail"] });
   }
 
   async #loadSequence(savedId) {
@@ -1454,6 +1529,13 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const reloading = Boolean(this.#context?.composer?.reloadView);
     const token = this.#targetToken();
     const result = await this.#execute(action, { selections: this.#picks(), event });
+    // An order opens the HUD of the creature it went to.
+    const ordered = result?.success ? this.#orderedToken(action, result) : null;
+    if (ordered) {
+      await this.#closeComposer();
+      switchTo(ordered);
+      return;
+    }
     // After a reload, the composer goes back to the Strike, ready to fire.
     // The last shot's result goes with it, unless its damage still has to be rolled.
     if (reloading && result?.success) {
@@ -1469,7 +1551,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       delete composer.selections.variant; // the Multi-attack row follows MAP again
     }
     // A PF2e action's check shows its result on the right too; a player's secret roll doesn't.
-    const check = action.kind === "system-action" && result?.success ? checkResult(result.output, { secret: Boolean(this.#picks().secret) }) : null;
+    const check = action.kind === "system-action" && result?.success && result.action?.kind !== "command" ? checkResult(result.output, { secret: Boolean(this.#picks().secret) }) : null;
     if (check) composer.check = check;
     const base = action.kind === "spell" && result?.success ? this.#spellOf(action) : null;
     const spell = base ? spellAtRank(base, null, this.#overlay()) : null;
@@ -1477,6 +1559,14 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (lasting) composer.area = { ...(composer.area ?? {}), cast: true, castAt: Date.now() - 1000, rank: this.#castRank(action) };
     this.#afterUse(result, { keepComposer: action.kind === "strike" || lasting || Boolean(check) });
     this.render({ parts: ["hero", "rail"] });
+  }
+
+  /** The token of the creature a command went to: the commanded minion, or the thrall picked for Command a Thrall. */
+  #orderedToken(action, result) {
+    if (result.action?.kind === "command") return tokenOf(result.action.companion)?.id ?? null;
+    if (orderTrait(action) !== "thrall") return null;
+    const choices = orderChoices(action.ownerActor ?? this.actor, "thrall");
+    return orderChoice(choices, this.#picks().companion, this.state.targetTokens ?? [...(game.user?.targets ?? [])])?.tokenId || null;
   }
 
   /** Where the result on show is kept: the composer, or the creature panel's last Strike. */
@@ -2483,11 +2573,15 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   async #allGo(row) {
     const action = this.#action(row.actionId);
     if (!action) return;
-    if (!row.direct) return this.#openComposer({ kind: "action", actionId: action.id, sub: "" });
+    // A command with more than one creature to order asks which.
+    const trait = orderTrait(action);
+    if (!row.direct || (trait && orderChoices(action.ownerActor ?? this.actor, trait).length > 1)) return this.#openComposer({ kind: "action", actionId: action.id, sub: "" });
     const selections = rememberedSelections(getHudPreferences(this.actor).remembered?.[action.id], action.id);
     if (action.kind === "strike") return this.#creatureStrike(row, selections);
     const result = await this.#execute(action, { selections });
-    const check = action.kind === "system-action" && result?.success ? checkResult(result.output, { secret: false }) : null;
+    const ordered = result?.success ? this.#orderedToken(action, result) : null;
+    if (ordered) return switchTo(ordered);
+    const check = action.kind === "system-action" && result?.success && result.action?.kind !== "command" ? checkResult(result.output, { secret: false }) : null;
     this.state.crOut = check ? { rowId: row.id, actionId: action.id, check } : null;
     this.#crPicked = true;
     this.render({ parts: ["main", "hero", "rail"] });
@@ -2761,8 +2855,10 @@ export function registerActionHud() {
     game.socket?.on(SOCKET, data => { if (data?.type === "requestSave") hud.requestSave(data.request ?? {}); });
     if (game.combat) hud.showForCombat();
   });
+  Hooks.once("setup", () => patchMovementHistory());
   Hooks.on("createCombat", () => hud.showForCombat());
-  Hooks.on("deleteCombat", () => {
+  Hooks.on("deleteCombat", combat => {
+    if (game.users.activeGM?.isSelf && isLeadWindow()) void clearCompanionMovement(combat, { ended: true });
     selectedTokenId = "";
     if (game.combat) hud.showForCombat();
     else hud.close();
@@ -2775,6 +2871,10 @@ export function registerActionHud() {
       const economy = getCombatEconomy(combatant.actor, combat);
       const responsible = (game.users.activeGM ? game.users.activeGM.id === game.user.id : combatant.actor?.isOwner) && isLeadWindow();
       if (economy && economy.key !== economyCycleKey(combat) && responsible) await resetCombatEconomy(combatant, combat);
+      if (responsible) {
+        await clearCompanionMovement(combat);
+        await startCompanionTurns(combatant, combat);
+      }
     }
     if (!hud.rendered && game.combat) return hud.showForCombat();
     refresh();
@@ -2816,7 +2916,13 @@ export function registerActionHud() {
     if (setting("trackMovement", true) && !operation?.isUndo && isLeadWindow()) await recordHudMovement(token, movement, user);
     refresh(["rail", "main"]);
   });
-  Hooks.on("createChatMessage", message => {
+  Hooks.on("createChatMessage", async message => {
+    // Command an Animal gives the companion its 2 actions for the turn.
+    if (message?.isAuthor && isLeadWindow() && isCommandAnAnimal(message)) {
+      const commander = ChatMessage.getSpeakerActor?.(message.speaker) ?? null;
+      const companion = commandedBy(message, commander);
+      if (companion && await commandCompanion(companion)) refresh(["rail", "main", "hero"]);
+    }
     // "Recharge Poison Breath" (PF2e's [[/gmr 1d4 #Recharge Poison Breath]]): start that ability's timer.
     const flavor = String(message?.flavor ?? "");
     // (the HUD's own recharge roll has set its timer already)

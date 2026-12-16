@@ -29,6 +29,8 @@ function boxScale(button) {
 export function captureTabs(root, scale = 1) {
   const looks = new Map();
   for (const button of root.querySelectorAll(CATEGORY_TABS)) {
+    // a tab out of the row (in the More menu) isn't drawn
+    if (!button.offsetWidth) continue;
     const rect = button.getBoundingClientRect();
     const [sx, sy] = boxScale(button);
     looks.set(buttonKey(button), { tab: true, on: button.classList.contains("on"), left: rect.left / scale, top: rect.top / scale,
@@ -51,7 +53,7 @@ export function playTabs(root, before, scale = 1) {
   const timing = { duration: 220, easing: EASING };
   for (const button of root.querySelectorAll(CATEGORY_TABS)) {
     const old = before.get(buttonKey(button));
-    if (!old?.tab || typeof button.animate !== "function") continue;
+    if (!old?.tab || !button.offsetWidth || typeof button.animate !== "function") continue;
     const on = button.classList.contains("on");
     const rect = button.getBoundingClientRect();
     const dx = old.left - rect.left / scale, dy = old.top - rect.top / scale;
