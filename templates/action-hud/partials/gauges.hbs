@@ -2,7 +2,7 @@
   {{#each layers}}
   <div class="ah-row {{#if ../clickable}}click{{/if}}" {{#if ../clickable}}data-action="openLayer" data-subject="{{../subject}}" data-layer="{{key}}"{{/if}} style="--bc: {{color}}">
     {{#if icon}}{{#if ../icons}}<span class="ah-lbl pt-il" data-tooltip="{{localize label}}" data-tooltip-direction="UP"><i class="{{icon}}"></i></span>{{else}}<span class="ah-lbl">{{localize label}}</span>{{/if}}{{else}}<span class="ah-lbl">{{localize label}}</span>{{/if}}
-    <span class="ah-bar"><i style="width: {{fill}}%"></i>{{#if extra}}<u class="{{extraKind}}" style="width: {{extraPercent}}%"></u>{{/if}}</span>
+    {{#unless nobar}}<span class="ah-bar {{#if segs}}segs{{/if}}" {{#if segs}}style="--segs: {{segs}}"{{/if}}><i style="width: {{fill}}%"></i>{{#if extra}}<u class="{{extraKind}}" style="width: {{extraPercent}}%"></u>{{/if}}</span>{{else}}<span class="ah-bar none"></span>{{/unless}}
     {{#if exact}}<span class="ah-fig">{{value}}{{#if extra}}<em class="{{extraKind}}">+{{extra}}</em>{{/if}}<small>/{{max}}</small></span>{{else}}<span class="ah-word">{{state}}</span>{{/if}}
   </div>
   {{/each}}

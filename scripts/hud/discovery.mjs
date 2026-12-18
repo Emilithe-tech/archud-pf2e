@@ -5,6 +5,7 @@
  */
 import { HUD_DOMAINS, TRACKED_MOVEMENT_ACTIONS, actionGlyph, number, setting } from "./constants.mjs";
 import { pf2eActions, strikesOf } from "./pf2e.mjs";
+import { changedCost } from "./custom-actions.mjs";
 import { spellCost } from "./spells.mjs";
 
 const list = value => Array.isArray(value) ? value : value && typeof value[Symbol.iterator] === "function" ? [...value] : [];
@@ -103,6 +104,8 @@ function strikeActions(actor) {
       disabledReason: strike.ready === false ? "Not wielded" : strike.canAttack === false ? "Can't attack with this right now" : "",
       category: strike.item.system?.category ?? "",
       weaponGroup: strike.item.system?.group ?? "",
+      // PF2e's other tags: an exemplar's ikon ("physical-ikon:titans-breaker")
+      tags: list(strike.item.system?.traits?.otherTags),
       summary: String(strike.description ?? "")
     })];
   });
@@ -124,7 +127,9 @@ function itemActions(actor) {
       itemId: item.id,
       itemUuid: item.uuid,
       slug: String(item.slug ?? item.system?.slug ?? ""),
-      cost: normalizeCost(cost),
+      // the GM's change to its cost (custom-actions.mjs), else PF2e's
+      cost: changedCost(actor, item) ?? normalizeCost(cost),
+      baseCost: normalizeCost(cost),
       traits: list(item.system?.traits?.value),
       category: item.system?.category ?? item.type,
       frequency: frequency ? { value: number(frequency.value), max: number(frequency.max), per: String(frequency.per ?? "") } : null,
@@ -159,7 +164,8 @@ function systemActions(actor) {
       name: localizeName(action.name),
       img: action.img ?? costIcon(normalizeCost(action.cost)),
       actionSlug: action.slug,
-      cost: normalizeCost(action.cost),
+      cost: changedCost(actor, { actionSlug: action.slug }) ?? normalizeCost(action.cost),
+      baseCost: normalizeCost(action.cost),
       traits: list(action.traits),
       statistics,
       variants,

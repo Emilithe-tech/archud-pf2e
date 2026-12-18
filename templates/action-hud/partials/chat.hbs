@@ -9,7 +9,7 @@
       <div class="ah-cc tone-{{tone}} {{#if open}}open{{/if}} {{#if expandable}}x{{/if}}" {{#if expandable}}data-action="toggleChatCard" data-message-id="{{id}}"{{/if}}>
         <i class="{{icon}}"></i>
         <span class="h">{{head}}<em>{{time}}{{#if whisper}} · {{localize "ARCHUD.ActionHud.Chat.Whisper"}}{{/if}}</em></span>
-        <span class="t">{{#if outcome}}<span class="o {{outcome.tone}}">{{outcome.label}}</span> {{/if}}{{#if total}}<b>{{total}}</b> {{/if}}{{text}}</span>
+        <span class="t">{{#if outcome}}<span class="o {{outcome.tone}}">{{outcome.label}}</span> {{/if}}{{#if total}}<b>{{total}}</b> {{/if}}{{text}}{{#if ask}}<span class="ah-qacts">{{#each ask}}<button type="button" class="{{kind}}" data-action="answerQuestion" data-answer="{{kind}}" data-message-id="{{../id}}">{{label}}</button>{{/each}}</span>{{/if}}</span>
         {{#if result}}<span class="res"><b>{{result.value}}</b><small>{{result.label}}</small></span>{{/if}}
         {{#if open}}
         <div class="more">

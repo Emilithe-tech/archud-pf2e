@@ -2,10 +2,11 @@
  * Automatic reveals for the Recall Knowledge and mechanic modes. These run only
  * on the primary GM's client, because the knowledge store is a world setting.
  */
-import { MODULE_ID, REVEAL_MODES, SAVE_KEYS, number, setting } from "./constants.mjs";
+import { MODULE_ID, RECALL_FALSE, REVEAL_MODES, SAVE_KEYS, number, setting } from "./constants.mjs";
 import { isPartyMember, playersCanSeeName } from "./pf2e.mjs";
 import { isLeadWindow } from "./windows.mjs";
-import { creatureKey, isAlly, iwrSlug, knownFacts, nextRecallFacts, partyKey, revealFacts, revealMode } from "./target-intel.mjs";
+import { askQuestion } from "./recall-ask.mjs";
+import { creatureKey, factText, inventLie, isAlly, iwrSlug, knownFacts, nextRecallFacts, partyKey, recallOrder, revealFacts, revealMode } from "./target-intel.mjs";
 
 const CATEGORY_FACT = Object.freeze({ weakness: "weaknesses", resistance: "resistances", immunity: "immunities" });
 const escape = value => globalThis.foundry?.utils?.escapeHTML?.(String(value ?? "")) ?? String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]);
@@ -16,17 +17,17 @@ export function isPrimaryGM(user = globalThis.game?.user) {
   return (active ? active.id === user?.id : Boolean(user?.isGM)) && isLeadWindow();
 }
 
-function resolveActor(ref) {
+export function resolveActor(ref) {
   if (!ref) return null;
   const resolved = globalThis.fromUuidSync?.(ref) ?? null;
   return resolved?.actor ?? (resolved?.documentName === "Actor" ? resolved : null);
 }
 
-function targetOf(context) {
+export function targetOf(context) {
   return resolveActor(context?.target?.token) ?? resolveActor(context?.target?.actor);
 }
 
-function rollerOf(message, context) {
+export function rollerOf(message, context) {
   return message?.actor ?? resolveActor(context?.token) ?? resolveActor(context?.actor);
 }
 
@@ -71,6 +72,16 @@ export function recallFactsFor(outcome, known, order) {
   return [];
 }
 
+/** With False information on a critical failure on Auto, a critical failure reveals what a success would (the next
+ *  fact in the order), with a made-up value: fact → value. */
+export function recallLiesFor(outcome, target, known, { order, rng = Math.random } = {}) {
+  if (outcome !== "criticalFailure" || setting("recallFalse", RECALL_FALSE.OFF) !== RECALL_FALSE.AUTO) return null;
+  const [fact] = nextRecallFacts(known, 1, order);
+  if (!fact) return null;
+  const lie = inventLie(target, fact, rng);
+  return lie === null ? null : { [fact]: lie };
+}
+
 /** Read the IWR applications PF2e embeds in a damage-taken message. */
 export function iwrApplicationsFrom(content) {
   const match = String(content ?? "").match(/data-applications="([^"]*)"/);
@@ -111,13 +122,17 @@ export function mechanicFactsFor(message, context) {
   return null;
 }
 
-async function announce(target, facts, roller) {
+const factLabel = fact => {
+  const [category, detail] = fact.split(":");
+  const name = category[0].toUpperCase() + category.slice(1);
+  return detail ? `${name} (${detail.replace(/-/g, " ")})` : name;
+};
+
+/** The whisper a reveal sends the roller's owners and the GMs; a false reveal's reads the same, and the GMs get a
+ *  second one naming the made-up values. */
+export async function announce(target, facts, roller, lies = null) {
   if (!setting("announceReveals", true) || !facts.length || !globalThis.ChatMessage?.create) return;
-  const labels = facts.map(fact => {
-    const [category, detail] = fact.split(":");
-    const name = category[0].toUpperCase() + category.slice(1);
-    return detail ? `${name} (${detail.replace(/-/g, " ")})` : name;
-  });
+  const labels = facts.map(factLabel);
   const owners = Array.from(globalThis.game?.users ?? []).filter(user => !user.isGM && roller?.testUserPermission?.(user, "OWNER")).map(user => user.id);
   const gms = Array.from(globalThis.game?.users ?? []).filter(user => user.isGM).map(user => user.id);
   const token = target.token ?? target.getActiveTokens?.()[0]?.document ?? null;
@@ -129,6 +144,37 @@ async function announce(target, facts, roller) {
     speaker: { alias: "Action HUD" },
     flags: { [MODULE_ID]: { intelNotice: true } }
   });
+  const made = Object.entries(lies ?? {}).filter(([fact]) => facts.includes(fact));
+  if (!made.length || !gms.length) return;
+  const who = escape(roller?.name ?? "the party");
+  const told = made.map(([fact, value]) => `${escape(factLabel(fact))} ${escape(factText(fact, value))}`).join(", ");
+  await globalThis.ChatMessage.create({
+    content: `<p><strong>Target intel</strong> · ${escape(target.name ?? "")}: false information in ${who}'s HUD: ${told}.</p>`,
+    whisper: gms,
+    speaker: { alias: "Action HUD" },
+    flags: { [MODULE_ID]: { intelNotice: true, falseIntel: true } }
+  });
+}
+
+/**
+ * What a Recall Knowledge result reveals, and the whisper it sends: the picked fact (or the next in the order) on a
+ * success, more on a critical success, a made-up value on a critical failure with False information on Auto. With it
+ * Off, a critical failure is left to the GM (onQuestion) for the fact a success would have given.
+ */
+export async function recallReveal({ target, roller, party, outcome, picked = null, onQuestion = null }) {
+  const known = knownFacts(party, creatureKey(target));
+  const pick = picked && !known.includes(picked) ? picked : null;
+  const order = pick ? [pick, ...recallOrder().filter(fact => fact !== pick)] : undefined;
+  if (outcome === "criticalFailure" && onQuestion && setting("recallFalse", RECALL_FALSE.OFF) !== RECALL_FALSE.AUTO) {
+    const [fact] = nextRecallFacts(known, 1, order);
+    if (fact) await onQuestion(fact);
+    return [];
+  }
+  const lies = recallLiesFor(outcome, target, known, { order });
+  const facts = lies ? Object.keys(lies) : recallFactsFor(outcome, known, order);
+  const added = await revealFacts(target, facts, { party, lies });
+  await announce(target, added, roller, lies);
+  return added;
 }
 
 export async function handleIntelMessage(message) {
@@ -145,11 +191,12 @@ export async function handleIntelMessage(message) {
     const target = targetOf(context) ?? resolveActor(tagged?.target);
     const roller = rollerOf(message, context);
     if (!target || target.type !== "npc" || isAlly(target, null) || !isPartyMember(roller)) return null;
+    // With Players choose what they learn, the roller's pick (recall-ask.mjs) decides what this check reveals.
+    if (setting("recallAsk", false) === true) return null;
     const party = partyKey(roller);
-    const facts = recallFactsFor(recallOutcome(message, context, tagged), knownFacts(party, creatureKey(target)));
-    const added = await revealFacts(target, facts, { party });
-    await announce(target, added, roller);
-    return added;
+    const targetRef = context?.target?.token ?? context?.target?.actor ?? tagged?.target ?? target.uuid;
+    return recallReveal({ target, roller, party, outcome: recallOutcome(message, context, tagged),
+      onQuestion: fact => askQuestion({ target, targetRef, roller, party, fact, asked: false }) });
   }
 
   if (!visibleToPlayers(message)) return null;

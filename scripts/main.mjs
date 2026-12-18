@@ -3,6 +3,7 @@ import { PARTIALS, PART_TEMPLATES, registerActionHud, registerHudKeybindings } f
 import { registerHudActionProvider } from "./hud/discovery.mjs";
 import { TEMPLATE as EXPLORE_TEMPLATE, registerExploreBar } from "./hud/explore.mjs";
 import { registerIntelHooks } from "./hud/intel-hooks.mjs";
+import { registerRecallAsk } from "./hud/recall-ask.mjs";
 import { registerDyingAutomation } from "./hud/dying.mjs";
 import { applyPower, registerPower } from "./hud/power.mjs";
 import { WINDOW_PARTIALS, WINDOW_TEMPLATE, closeConfig, openConfig, refreshConfig, registerConfigMenu } from "./hud/config.mjs";
@@ -51,6 +52,7 @@ Hooks.once("init", async () => {
   // Out of combat: the exploration bar
   registerExploreBar();
   registerIntelHooks();
+  registerRecallAsk();
   registerSheetSync();
   // Deleting an action's chat card gives the action back.
   registerDeletedActions();

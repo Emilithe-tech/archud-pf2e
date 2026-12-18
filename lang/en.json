@@ -306,6 +306,45 @@
           "immunities": "Immune"
         },
         "ResetIntel": "Forget all",
+        "Real": "Real",
+        "Party": "Party",
+        "FalseValue": "Give a false value",
+        "MakeTrue": "Make it true",
+        "Forget": "Forget",
+        "Reveal": "Reveal",
+        "AddEntry": "Add",
+        "RemoveEntry": "Remove",
+        "ConditionsShort": "Conditions",
+        "AskAbout": "Ask about",
+        "Ask": "Ask",
+        "FactName": {
+          "level": "Level",
+          "hp": "Hit Points",
+          "ac": "AC",
+          "fortitude": "Fortitude",
+          "reflex": "Reflex",
+          "will": "Will",
+          "weaknesses": "Weaknesses",
+          "resistances": "Resistances",
+          "immunities": "Immunities"
+        },
+        "Question": {
+          "Title": "Questions",
+          "Creature": "Creature",
+          "AskedBy": "Asked by",
+          "Fact": "Fact",
+          "FalseValue": "False value",
+          "Send": "Send",
+          "Empty": "No questions waiting.",
+          "Asks": "{name} asks about the {creature}'s {fact}.",
+          "Missed": "{name} critically failed Recall Knowledge about the {creature}. A success would have told them its {fact}.",
+          "Told": "Told: {value}.",
+          "ToldNothing": "Told nothing.",
+          "make": "Make one up",
+          "write": "Write it",
+          "none": "Tell nothing",
+          "NoHud": "Open ArcHUD on a creature in the encounter to write the answer in Intel."
+        },
         "IntelTip": "What your party knows ({mode}) · click for defenses",
         "Strike": "Strike",
         "Cast": "Cast",
@@ -608,7 +647,6 @@
         "Hp": "Hit Points"
       },
       "Bundle": {
-        "Tip": "Part of {name}. These spend no actions.",
         "PartOf": "Part of {name}: no action",
         "IfReach": "if an enemy is in reach",
         "PassAttack": "on a hit",
@@ -617,6 +655,32 @@
         "PassCheck": "on a success",
         "FailCheck": "on a failure",
         "CritCheck": "on a critical success"
+      },
+      "Activity": {
+        "Movement": "Movement",
+        "Feet": "Feet",
+        "AddAction": "Add action",
+        "Melee": "Melee",
+        "Ranged": "Ranged",
+        "Unarmed": "Unarmed",
+        "Used": "Used",
+        "Gone": "Given up",
+        "Complete": "Complete",
+        "NotPart": "Not part of {name}",
+        "Change": "Change what it costs and includes",
+        "Costs": "Costs",
+        "Attacks": "Attacks",
+        "For": "For",
+        "Includes": "Includes",
+        "Everyone": "Everyone",
+        "ResetPF2e": "Reset to PF2e",
+        "Cancel": "Cancel",
+        "Save": "Save",
+        "Or": "or",
+        "AddPart": "Add an action",
+        "Cost": { "free": "Free action", "1": "1 action", "2": "2 actions", "3": "3 actions", "reaction": "Reaction" },
+        "When": { "always": "Always", "reach": "If an enemy is in reach", "hit": "If the Strike hits" },
+        "Kind": { "melee-strike": "Melee Strike", "ranged-strike": "Ranged Strike", "spell": "Spell" }
       },
       "All": {
         "Title": "All",
@@ -848,12 +912,12 @@
         "autoRollStrikeDamage": "Auto roll for Strike on hit",
         "autoPlaceAbilityArea": "Place ability areas",
         "autoRollAbilityDamage": "Auto roll ability damage",
-        "healthAfterKnowledge": "Hide health until a knowledge check passes",
         "recallSuggest": "Suggest the Recall Knowledge skill",
         "gmIntelOnClick": "Auto open Intel when clicking an NPC actor",
         "enforceEconomy": "Enforce action limits",
         "countOutsideRolls": "Count rolls made outside the HUD",
         "trackMovement": "Moving a token spends Strides",
+        "movementCost": "Movement cost",
         "trackBundles": "Activities pay for their actions",
         "autoApplyDamage": "Apply damage automatically",
         "autoDying": "Apply Dying at 0 HP",
@@ -865,7 +929,10 @@
         "panelMin": "Composer minimum height",
         "flyTextHero": "Display outcome on hero portrait",
         "flyTextTarget": "Display outcome on target portrait",
-        "healthIndication": "Health indication"
+        "hpEstimate": "Display target HP estimates",
+        "hpBar": "Display target HP bar",
+        "recallFalse": "False information on a critical failure",
+        "recallAsk": "Players choose what they learn"
       },
       "Tip": {
         "actionHudScale": "Fit the screen, or a fixed size: type a percent or pick one",
@@ -878,12 +945,12 @@
         "autoRollStrikeDamage": "A Strike that hits rolls its damage straight away (critical damage on a critical hit)",
         "autoPlaceAbilityArea": "Using an ability with one area (a cone, line or burst) starts placing it",
         "autoRollAbilityDamage": "Using an ability with one damage roll (Breath of the Dragon) rolls that damage for you",
-        "healthAfterKnowledge": "No health band on a creature until the party has learned something about it",
         "recallSuggest": "Star the skill that identifies the creature and pick it first. It gives away what kind of creature it is",
         "gmIntelOnClick": "Just for you: select an enemy's token to see and reveal what the party knows, without targeting it",
         "enforceEconomy": "Block HUD actions when it isn't your turn or no actions or reactions are left",
         "countOutsideRolls": "Strikes, actions and spells used from the sheet or a chat card spend actions and advance MAP",
         "trackMovement": "One action per Speed of distance; Stride and Step leave the action list",
+        "movementCost": "Max movement: a creature moves up to its Speed, in as many moves as it likes, before another action is taken. 1 action = 1 movement: each time the token moves is a Stride of its own",
         "trackBundles": "Flurry of Blows, Sudden Charge…: the Strikes and Strides inside spend nothing more",
         "autoApplyDamage": "A hit's damage goes on the creature it hit as it's rolled, with no flag on that creature's portrait; Shield Block and reactions are left to the table",
         "autoDying": "Unconscious and Dying 1 (2 on a critical) plus Wounded; healing ends it",
@@ -895,7 +962,10 @@
         "panelMin": "The shortest the composer gets, even with little in it; type px or %, or pick a percent of your window",
         "flyTextHero": "Hit, Miss or Critical over your portrait: your own checks and saves, and attacks against you",
         "flyTextTarget": "Hit, Miss or Critical over your target's portrait when you roll against it",
-        "healthIndication": "What players see of a creature's health: nothing, a band (Unharmed … Near Death), the band until Hit Points is revealed, or the exact HP"
+        "hpEstimate": "The health band's name (Unharmed … Near Death) until the party knows the creature's Hit Points. Contextual: once the party has learned something about it",
+        "hpBar": "The HP bar, split into the health bands until the party knows the creature's Hit Points. Contextual: once the party has learned something about it",
+        "recallFalse": "Off: the GM gets the critical failure in chat and in Questions, to make up a value, write one or tell nothing. Auto: the next fact goes out with a made-up value, whispered as a success would be",
+        "recallAsk": "After a Recall Knowledge check the player picks what they want to know. A critical failure on it goes to the GM unless False information is Auto"
       },
       "Open": "Open ArcHUD settings",
       "Reset": "Reset",
@@ -905,7 +975,16 @@
         "theme": "Theme",
         "display": "Display",
         "auto": "Automation",
-        "game": "Game settings"
+        "game": "Game settings",
+        "actions": "Actions"
+      },
+      "Actions": {
+        "Action": "Action",
+        "AsPF2e": "As PF2e has it",
+        "Nothing": "Nothing",
+        "None": "No changes",
+        "RemoveTitle": "Reset to PF2e",
+        "RemoveAsk": "{name} for {whom} goes back to how PF2e has it."
       },
       "Theme": {
         "Sheet": "PF2e Sheet",
@@ -1086,7 +1165,21 @@
       "KeyReset": "Back to its default",
       "KeyClash": "uses {key} too. Pick another key, or give {name} a new one.",
       "OnlyWith": "Only with {mode}",
+      "NeedsTracking": "Only while moving a token spends Strides",
       "ChangeOrder": "Change order",
+      "HpDisplay": {
+        "off": "Off",
+        "contextual": "Contextual",
+        "on": "On"
+      },
+      "RecallFalse": {
+        "off": "Off",
+        "auto": "Auto"
+      },
+      "MovementCost": {
+        "speed": "Max movement",
+        "move": "1 action = 1 movement"
+      },
       "Health": {
         "hidden": "Always hidden",
         "approximate": "Always approximate",

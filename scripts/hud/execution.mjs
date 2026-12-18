@@ -376,7 +376,7 @@ export async function findHudAction(actor, actionOrId) {
   return discoverHudActions(actor, { spellData }).find(action => action.id === id) ?? (typeof actionOrId === "object" ? actionOrId : null);
 }
 
-export async function executeHudAction(actor, actionOrId, { selections = {}, targetToken = [...(globalThis.game?.user?.targets ?? [])][0] ?? null, event = null, costOverride = null } = {}) {
+export async function executeHudAction(actor, actionOrId, { selections = {}, targetToken = [...(globalThis.game?.user?.targets ?? [])][0] ?? null, event = null, costOverride = null, toggle = "" } = {}) {
   const looked = await findHudAction(actor, actionOrId);
   if (!actor || !looked) return { success: false, reason: "That action is no longer available." };
   const picks = selections ?? {};
@@ -420,6 +420,8 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
     const record = {
       ...actionUndoRecord(actor, { id: action.id, name: outcome.label ?? (action.kind === "strike" ? globalThis.game?.i18n?.localize?.("ARCHUD.ActionHud.PF2e.Strike") ?? "Strike" : action.name) }, economy),
       item: action.kind === "strike" ? action.name : "", img: action.img ?? "", partOf: settled.covered,
+      // used by switching on its toggle in a Strike's abilities (Fracture Mountains): switching it off gives it back
+      ...(toggle ? { toggle } : {}),
       spent: { actions: cost?.type === "action" ? Math.max(0, Number(cost.actions) || 0) : 0, reaction: cost?.type === "reaction" },
       attack, penalty: attack ? (Number.isFinite(outcome.penalty) ? outcome.penalty : [0, -5, -10][mapIndex(economy)]) : 0,
       result: rollResult(outcome, Boolean(picks?.secret)),
@@ -585,11 +587,12 @@ export async function spendHudReaction(actor, { name = "", img = "" } = {}) {
  * Spend actions outside a PF2e roll (a weapon ability switched on, like the Smoking Sword's Stoke Flames), with an undo
  * entry like any other HUD action. Out of combat there's nothing to spend.
  */
-export async function spendHudActions(actor, { actions = 1, name = "" } = {}) {
+export async function spendHudActions(actor, { actions = 1, name = "", toggle = "" } = {}) {
   const economy = await ensureCombatEconomy(actor);
   if (!economy || !(Number(actions) > 0)) return false;
   const next = economyAfter(economy, { type: "action", actions: Number(actions) }, { attack: false, enforce: false });
-  const record = actionUndoRecord(actor, { id: "", name }, economy);
+  // `toggle`: the ability switched on, so switching it off gives the actions back (undo.mjs refundToggle)
+  const record = { ...actionUndoRecord(actor, { id: "", name }, economy), spent: { actions: Number(actions), reaction: false }, ...(toggle ? { toggle } : {}) };
   try {
     await economy.combatant.update({ [`flags.${MODULE_ID}.economy`]: next, ...appendUndoChanges(economy.combatant, record) });
   } catch (error) {

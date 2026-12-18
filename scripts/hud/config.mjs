@@ -6,7 +6,9 @@
  * a card previews it, a click puts it on, ⋯ gives Use · Duplicate · Export, Edit opens your own in the editor.
  * Right-click the swords to open it.
  */
-import { MODULE_ID, setting } from "./constants.mjs";
+import { MODULE_ID, number, setting } from "./constants.mjs";
+import { CHANGE_COSTS, CHANGE_KINDS, CHANGE_WHEN, allChanges, changeRows, editDraft, includesText, newDraft, removeChange, saveStoredDraft, storedDraft } from "./custom-actions.mjs";
+import { kindName } from "./bundles.mjs";
 import { bindingFromEvent, keyPage, resetKey, resetKeys, setKey } from "./keys.mjs";
 import { openOrder } from "./order-window.mjs";
 import { ROW_CLICK, changedField, isOn, rowChange, rowClick, rowDragStart, rowDrop, rowInput, sectionRows, setOn } from "./power.mjs";
@@ -16,13 +18,13 @@ import {
 } from "./themes.mjs";
 
 export const WINDOW_TEMPLATE = `modules/${MODULE_ID}/templates/settings/window.hbs`;
-export const WINDOW_PARTIALS = ["row", "theme"].map(name => `modules/${MODULE_ID}/templates/settings/${name}.hbs`);
+export const WINDOW_PARTIALS = ["row", "theme", "action-edit"].map(name => `modules/${MODULE_ID}/templates/settings/${name}.hbs`);
 const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 const S = key => L(`ARCHUD.Settings.${key}`);
 const T = key => L(`ARCHUD.Settings.Theme.${key}`);
-const ICONS = { theme: "fa-palette", display: "fa-display", keys: "fa-keyboard", auto: "fa-gears", game: "fa-dice-d20" };
+const ICONS = { theme: "fa-palette", display: "fa-display", keys: "fa-keyboard", auto: "fa-gears", game: "fa-dice-d20", actions: "fa-diamond" };
 // Keys is called Hotkeys
-const TITLES = { theme: "Nav.theme", display: "Nav.display", keys: "Keys", auto: "Nav.auto", game: "Nav.game" };
+const TITLES = { theme: "Nav.theme", display: "Nav.display", keys: "Keys", auto: "Nav.auto", game: "Nav.game", actions: "Nav.actions" };
 const HEX = /^#[0-9a-f]{6}$/i;
 /** Every colour the editor sets: the four a theme always had (by their new names), Text's all-text colour and the rest one by one. */
 const COLOUR_KEYS = [...Object.keys(BASE_KEYS), "tall", ...ELEMENT_KEYS];
@@ -321,7 +323,7 @@ export function configContext(state = {}, { gm = Boolean(globalThis.game?.user?.
   // Master's are Automation and Game settings.
   const groups = [
     { label: S("Group.player"), items: ["theme", "display", "keys"] },
-    ...(gm ? [{ label: S("Group.gm"), gm: true, items: ["auto", "game"] }] : [])
+    ...(gm ? [{ label: S("Group.gm"), gm: true, items: ["auto", "game", "actions"] }] : [])
   ];
   const ids = groups.flatMap(group => group.items);
   const wanted = OLD_SECTIONS[state.section] ?? state.section;
@@ -331,15 +333,61 @@ export function configContext(state = {}, { gm = Boolean(globalThis.game?.user?.
     id: section, title: S(TITLES[section]), gm: groups.find(group => group.items.includes(section))?.gm ?? false,
     rows: rows[section] ?? null, keys: section === "keys" ? keyPage({ waiting: state.keyWait ?? null }) : null,
     theme: section === "theme" ? themePage(state, actor) : null,
+    actions: section === "actions" ? actionsPage(state) : null,
     // Theme has no Reset: Import takes its place in the footer while the list shows. Hotkeys' Reset puts back every
-    // key.
-    canReset: section !== "theme", canImport: section === "theme" && !state.editing,
+    // key. Actions' changes are removed one at a time.
+    canReset: !["theme", "actions"].includes(section), canImport: section === "theme" && !state.editing,
     // While editing, the footer's left button puts every part of the theme back to its default.
     canResetTheme: section === "theme" && Boolean(state.editing && mineList().some(entry => entry.id === state.editing))
   };
   // while editing, Discard and Save take Close's place (the window's × still closes it)
   page.themeDirty = Boolean(page.theme?.editor?.dirty);
   return { on: isOn(), gm, nav, page };
+}
+
+/* ---------- Actions: the GM's changes to what actions cost and include ---------- */
+
+const AX = key => L(`ARCHUD.ActionHud.Activity.${key}`);
+const axKindLabel = kind => (["melee-strike", "ranged-strike", "spell"].includes(kind) ? AX(`Kind.${kind}`) : kind === "move" ? AX("Movement") : kindName(kind, false));
+const axKindName = (kind, plural) => (plural ? kindName(kind, true) : axKindLabel(kind));
+const axCost = cost => (CHANGE_COSTS.includes(String(cost)) ? AX(`Cost.${cost}`) : S("Actions.AsPF2e"));
+const playerCharacters = () => {
+  const actors = globalThis.game?.actors;
+  const list = actors?.contents ?? (typeof actors?.[Symbol.iterator] === "function" ? [...actors] : []);
+  return list.filter(actor => actor?.type === "character" && actor.hasPlayerOwner);
+};
+
+/** The editor's fields for a draft: its name (a new one), costs, attacks, who for, and each part. */
+function axEditor(draft) {
+  const whom = [{ value: "all", label: AX("Everyone"), on: draft.for === "all" },
+    ...playerCharacters().map(actor => ({ value: actor.id, label: actor.name, on: draft.for === "self" && draft.actorId === actor.id }))];
+  if (draft.for === "self" && !whom.some(option => option.on)) whom.push({ value: draft.actorId, label: draft.actorName || draft.actorId, on: true });
+  const kinds = row => [...new Set([...CHANGE_KINDS, row.kind])].map(kind => ({
+    value: kind, on: kind === row.kind, label: kind === row.kind && row.also?.length ? [kind, ...row.also].map(axKindLabel).join(` ${AX("Or")} `) : axKindLabel(kind)
+  }));
+  return {
+    fresh: Boolean(draft.fresh), name: draft.name,
+    costs: [{ value: "", label: S("Actions.AsPF2e"), on: !CHANGE_COSTS.includes(draft.cost) }, ...CHANGE_COSTS.map(value => ({ value, label: AX(`Cost.${value}`), on: draft.cost === value }))],
+    attacks: number(draft.attacks), whom,
+    asRead: !Array.isArray(draft.includes),
+    includes: (draft.includes ?? []).map((row, index) => ({ index, count: number(row.count, 1), kinds: kinds(row), whens: CHANGE_WHEN.map(value => ({ value, label: AX(`When.${value}`), on: row.when === value })) })),
+    canSave: Boolean(String(draft.name ?? "").trim())
+  };
+}
+
+/** The Actions page: every change, one row each; the one being edited opens under its row, a new one under the list. */
+export function actionsPage(state = {}) {
+  const words = { or: AX("Or"), reach: AX("When.reach"), hit: AX("When.hit") };
+  const draft = state.axDraft ?? null;
+  const rows = changeRows().map(({ key, actorId, slug, change }) => {
+    const open = Boolean(draft && !draft.fresh && draft.key === key);
+    return {
+      key, name: change.name || slug, whom: actorId ? change.actorName || actorId : AX("Everyone"), cost: axCost(change.cost),
+      includes: !Array.isArray(change.includes) ? S("Actions.AsPF2e") : change.includes.length ? includesText(change.includes, axKindName, words) : S("Actions.Nothing"),
+      dim: !Array.isArray(change.includes) || !change.includes.length, open, editor: open ? axEditor(draft) : null
+    };
+  });
+  return { rows, fresh: draft?.fresh ? axEditor(draft) : null, adding: Boolean(draft?.fresh) };
 }
 
 /* ---------- saving ---------- */
@@ -397,7 +445,48 @@ export function configClass() {
       actions: {
         section: act(async function (event, target) {
           if (!(await this.#leave())) return;
-          Object.assign(this.state, { section: target.dataset.section, editing: null, menuFor: null, query: "", picking: null, edMenu: false, combo: null, keyWait: null });
+          Object.assign(this.state, { section: target.dataset.section, editing: null, menuFor: null, query: "", picking: null, edMenu: false, combo: null, keyWait: null, axDraft: null });
+          return this.render();
+        }),
+        // Actions: the pen opens a change's editor under its row (again, closes it); Add an action, a new one.
+        axEdit: act(function (event, target) {
+          const key = target.dataset.key;
+          this.state.axDraft = this.state.axDraft?.key === key && !this.state.axDraft.fresh ? null : storedDraft(key, allChanges()[key]);
+          return this.render();
+        }),
+        axNew: act(function () { this.state.axDraft = this.state.axDraft?.fresh ? null : newDraft(); return this.render(); }),
+        axCancel: act(function () { this.state.axDraft = null; return this.render(); }),
+        axSave: act(async function () {
+          const draft = this.state.axDraft;
+          if (!draft || !String(draft.name ?? "").trim()) return;
+          if (await saveStoredDraft(draft)) this.state.axDraft = null;
+          return this.render();
+        }),
+        axStep: act(function (event, target) {
+          const draft = this.state.axDraft;
+          if (!draft) return;
+          const index = Number(target.dataset.index ?? -1);
+          const current = target.dataset.field === "attacks" ? draft.attacks : draft.includes?.[index]?.count;
+          this.state.axDraft = editDraft(draft, { field: target.dataset.field, index, value: (Number(current) || 0) + (Number(target.dataset.step) || 0) });
+          return this.render();
+        }),
+        axAdd: act(function () { if (this.state.axDraft) this.state.axDraft = editDraft(this.state.axDraft, { field: "add" }); return this.render(); }),
+        axRemove: act(function (event, target) {
+          if (this.state.axDraft) this.state.axDraft = editDraft(this.state.axDraft, { field: "remove", index: Number(target.dataset.index) });
+          return this.render();
+        }),
+        // × on a row, and the editor's Reset to PF2e: the action goes back to how PF2e has it, once the GM says so.
+        axDelete: act(async function (event, target) {
+          const key = target.dataset.key ?? this.state.axDraft?.key;
+          const change = key ? allChanges()[key] : null;
+          if (!change) return;
+          const [, actorId] = key.split("@");
+          const name = foundry.utils.escapeHTML?.(change.name || key) ?? key;
+          const whom = foundry.utils.escapeHTML?.(actorId ? change.actorName || actorId : AX("Everyone")) ?? "";
+          const ok = await this.#ask(() => foundry.applications.api.DialogV2.confirm({ window: { title: S("Actions.RemoveTitle") }, content: `<p>${S("Actions.RemoveAsk").replace("{name}", name).replace("{whom}", whom)}</p>` }));
+          if (!ok) return;
+          await removeChange(key);
+          if (this.state.axDraft?.key === key) this.state.axDraft = null;
           return this.render();
         }),
         // Save and close: settings are kept as they change; a theme being edited is saved first.
@@ -546,7 +635,7 @@ export function configClass() {
       }
     };
     static PARTS = { main: { template: WINDOW_TEMPLATE, scrollable: [".acf-page", ".acf-rows"] } };
-    state = { section: "theme", combo: null, keyWait: null, editing: null, query: "", menuFor: null, cat: "text", part: null, picking: null, held: null, edMenu: false, open: [], draft: null };
+    state = { section: "theme", combo: null, keyWait: null, editing: null, query: "", menuFor: null, cat: "text", part: null, picking: null, held: null, edMenu: false, open: [], draft: null, axDraft: null };
     #typing = null;
     #tipTimer = null;
     #keysOff = null;
@@ -693,6 +782,12 @@ export function configClass() {
         if (done) this.render();
       });
       root.addEventListener("input", event => {
+        // A new change's name: kept as it's typed, so a click on Save right after isn't lost to a redraw.
+        if (event.target.matches?.("[data-ax=name]") && this.state.axDraft) {
+          this.state.axDraft = { ...this.state.axDraft, name: event.target.value.slice(0, 60) };
+          root.querySelector("[data-action=axSave]")?.toggleAttribute("disabled", !event.target.value.trim());
+          return;
+        }
         rowInput(event);
         const search = event.target.closest("[data-theme-search]");
         if (search) {
@@ -712,6 +807,17 @@ export function configClass() {
         }
         if (field.matches("[data-type-font]")) { const draft = this.#draft(); if (draft) setType(draft, field.dataset.typeFont, "font", field.value); return this.render(); }
         if (field.matches("[data-panel]")) { const draft = this.#draft(); if (draft) draft.panel = PANELS.includes(field.value) ? field.value : "parchment"; return this.render(); }
+        // Actions: a change's name (a new one), cost, who for, and each part's kind and when
+        if (field.matches("[data-ax]") && this.state.axDraft) {
+          const draft = this.state.axDraft;
+          const box = field.dataset.ax;
+          if (box === "name") { this.state.axDraft = { ...draft, name: field.value.trim().slice(0, 60) }; return; }
+          if (box === "for") {
+            const actor = field.value === "all" ? null : globalThis.game?.actors?.get?.(field.value);
+            this.state.axDraft = actor ? { ...draft, for: "self", actorId: actor.id, actorName: actor.name } : field.value === "all" ? { ...draft, for: "all" } : draft;
+          } else this.state.axDraft = editDraft(draft, { field: box, index: Number(field.dataset.index ?? -1), value: field.value });
+          return this.render();
+        }
         // A typed size: saved, or put back to what it was when it doesn't read as a size.
         if (await rowChange(changedField(field))) this.render();
       });

@@ -10,8 +10,8 @@ import { MODULE_ID } from "./constants.mjs";
 import { isLeadWindow } from "./windows.mjs";
 import { damageRolledFor, undoDamage } from "./damage-relay.mjs";
 import { bundleEnv } from "./pf2e.mjs";
-import { bundleAttacks, bundleSpent, storedBundle, takeCredit } from "./bundles.mjs";
-import { canUpdateCombatant, combatantForActor, economySnapshot, getCombatEconomy, isActiveCombatant, movementActionCost, movementDistanceForHistory, turnMovementHistory, uncommandCompanion } from "./economy.mjs";
+import { bundleAttacks, bundleSpent, liveBundle, storedBundle, takeCredit } from "./bundles.mjs";
+import { canUpdateCombatant, combatantForActor, economySnapshot, getCombatEconomy, isActiveCombatant, movementActionCost, movementDistanceForHistory, movementMode, turnMovementHistory, uncommandCompanion } from "./economy.mjs";
 
 const MAX_HISTORY = 20;
 
@@ -64,21 +64,29 @@ export async function recordHudMovement(token, movement, user, combat = globalTh
   if (latest?.type === "movement" && latest.movementId === movementId) return false;
   const economy = getCombatEconomy(actor, combat);
   if (!economy) return false;
-  const history = turnMovementHistory(token, economy.movementStart);
+  const history = turnMovementHistory(token, economy.movementStart, economy.movementFrom);
   const first = history.findIndex(waypoint => waypoint.movementId === movementId);
   if (first < 0) return false;
-  const prior = first > 0 ? history.slice(0, first) : [];
-  const priorCost = movementActionCost(movementDistanceForHistory(token, prior), economy.speed);
-  const totalCost = movementActionCost(movementDistanceForHistory(token, history), economy.speed);
-  const additional = Math.max(0, totalCost - priorCost);
+  let additional;
+  if (movementMode() === "move") {
+    // Each move is a Stride of its own, from where the token stood.
+    const own = history.slice(first).filter(waypoint => waypoint.movementId === movementId);
+    additional = movementActionCost(movementDistanceForHistory(token, first > 0 ? [history[first - 1], ...own] : own), economy.speed);
+  } else {
+    // Moves add up: another Stride once the turn's movement passes the Speed.
+    const prior = first > 0 ? history.slice(0, first) : [];
+    const priorCost = movementActionCost(movementDistanceForHistory(token, prior), economy.speed);
+    const totalCost = movementActionCost(movementDistanceForHistory(token, history), economy.speed);
+    additional = Math.max(0, totalCost - priorCost);
+  }
   const before = economySnapshot(economy, combat);
   // Strides an activity already paid for (Sudden Charge: "Stride twice") come first.
   const env = bundleEnv(actor);
-  let [bundle, held] = before.bundle ? takeCredit(before.bundle, "move", additional, null, env) : [null, 0];
+  let [bundle, held] = liveBundle(before.bundle) ? takeCredit(before.bundle, "move", additional, null, env) : [null, 0];
   const paid = additional - held;
   let attacks = before.attacks;
-  // Paying for movement the activity doesn't hold ends it.
-  if (bundle && (paid > 0 || bundleSpent(bundle, env))) { attacks += bundleAttacks(bundle); bundle = null; }
+  // Paying for movement the activity doesn't hold ends it; its last Stride leaves it done (kept to show it).
+  if (bundle && (paid > 0 || bundleSpent(bundle, env))) { attacks += bundleAttacks(bundle); bundle = paid > 0 ? null : { ...bundle, spent: true }; }
   const next = { ...before, actions: Math.max(0, before.actions - paid), attacks, bundle: storedBundle(bundle) };
   const record = {
     version: 1,
@@ -184,7 +192,22 @@ export async function restoreDeletedAction(message, options = {}, { combats = gl
   if (!message?.id || options?.deleteAll) return null;
   const found = entryForMessage(message.id, combats);
   if (!found || !restoresHere(found.record, found.combatant, { game, lead })) return null;
-  const { combatant, record } = found;
+  return giveBack(found.combatant, found.record);
+}
+
+/**
+ * An ability switched back off on the turn it was switched on (Stoke the Flames) gives back the actions switching it on
+ * spent, as a deleted chat card does.
+ */
+export async function refundToggle(actor, key, combat = globalThis.game?.combat) {
+  const combatant = combatantForActor(actor, combat);
+  if (!key || !combatant || !canUpdateCombatant(combatant)) return null;
+  const record = allHistory(combatant).findLast(entry => entry?.type === "action" && entry.toggle === key);
+  return record ? giveBack(combatant, record) : null;
+}
+
+/** Give back what one history entry spent; see restoreDeletedAction. */
+async function giveBack(combatant, record) {
   const history = allHistory(combatant);
   const index = history.indexOf(record);
   const current = combatant.flags?.[MODULE_ID]?.economy ?? null;

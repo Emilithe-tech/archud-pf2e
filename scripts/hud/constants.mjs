@@ -26,13 +26,22 @@ export const REVEAL_MODES = Object.freeze({
   MECHANIC: "mechanic"
 });
 
-/**
- * What players see of a creature's health. Reveal with intel: the health band until Hit Points is revealed, then exact.
- */
-export const HEALTH_INDICATION = Object.freeze({ HIDDEN: "hidden", APPROXIMATE: "approximate", INTEL: "intel", VISIBLE: "visible" });
+/** The old Health indication's choices, kept for the setting the two HP settings start from. */
 export const HEALTH_INDICATION_LABELS = Object.freeze({
   hidden: "ARCHUD.Settings.Health.hidden", approximate: "ARCHUD.Settings.Health.approximate", intel: "ARCHUD.Settings.Health.intel", visible: "ARCHUD.Settings.Health.visible"
 });
+
+/** Target HP estimates (the band's name) and the HP bar: never, once the party has learned something about the creature, or always. */
+export const HP_DISPLAY = Object.freeze({ OFF: "off", CONTEXTUAL: "contextual", ON: "on" });
+export const HP_DISPLAY_LABELS = Object.freeze({ off: "ARCHUD.Settings.HpDisplay.off", contextual: "ARCHUD.Settings.HpDisplay.contextual", on: "ARCHUD.Settings.HpDisplay.on" });
+
+/** What a critical failure on Recall Knowledge does: nothing, or reveal the next fact with a made-up value. */
+export const RECALL_FALSE = Object.freeze({ OFF: "off", AUTO: "auto" });
+export const MOVEMENT_COST_LABELS = Object.freeze({ speed: "ARCHUD.Settings.MovementCost.speed", move: "ARCHUD.Settings.MovementCost.move" });
+export const RECALL_FALSE_LABELS = Object.freeze({ off: "ARCHUD.Settings.RecallFalse.off", auto: "ARCHUD.Settings.RecallFalse.auto" });
+
+/** Damage types a made-up weakness, resistance or immunity can name. */
+export const LIE_DAMAGE_TYPES = Object.freeze(["acid", "cold", "electricity", "fire", "sonic", "poison", "mental", "force", "spirit", "vitality", "void", "bleed", "piercing", "slashing", "bludgeoning"]);
 
 export const REVEAL_MODE_LABELS = Object.freeze({
   [REVEAL_MODES.HIDDEN]: "Always hidden",
@@ -91,6 +100,12 @@ export function actionGlyph(cost) {
 export function number(value, fallback = 0) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/** A whole number typed in a box ("+5", "-2", "17"); null while it isn't one yet. */
+export function typedNumber(text) {
+  const match = /^\s*([+-]?)\s*(\d+)\s*$/.exec(String(text ?? ""));
+  return match ? Number(`${match[1]}${match[2]}`) : null;
 }
 
 export function clamp(value, min, max) {

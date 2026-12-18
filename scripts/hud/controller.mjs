@@ -8,13 +8,17 @@ import { commandActions, orderChoice, orderChoices, orderTrait, switchTo, tokenO
 import { closeTabMenu, fitRailTabs, toggleTabMenu } from "./rail-fit.mjs";
 import { clearCompanionMovement, patchMovementHistory } from "./companion-movement.mjs";
 import { queuePlayerList, watchCover } from "./player-list.mjs";
-import { MODULE_ID, setting } from "./constants.mjs";
-import { asHud } from "./sheet-sync.mjs";
+import { LIE_DAMAGE_TYPES, MODULE_ID, setting, typedNumber } from "./constants.mjs";
+import { asHud, hudActing } from "./sheet-sync.mjs";
 import { isLeadWindow } from "./windows.mjs";
 import { FAVORITE_FILTERS, HUD_TABS, HUD_TIMING_FILTERS, OPEN_SEARCH_TABS } from "./catalog.mjs";
 import { CHAT_MIN_HEIGHT, clearChatLog, exportChatLog, getChatLayout, nextChatSnap, openFullCard, setChatLayout, setMessageMode } from "./chat.mjs";
 import { buildComposer, conditionText, creatureRowRules, strikeFormulas, strikeOutcomeCard } from "./composers.mjs";
-import { combatantForActor, commandCompanion, economyCycleKey, ensureCombatEconomy, getCombatEconomy, resetCombatEconomy } from "./economy.mjs";
+import { answerQuestion, openQuestions, questionAction, questionDraft, questionOf, questionRow, sendAsk } from "./recall-ask.mjs";
+import { canUpdateCombatant, combatantForActor, commandCompanion, economyCycleKey, ensureCombatEconomy, getCombatEconomy, resetCombatEconomy } from "./economy.mjs";
+import { activityBundle, activityOf, activitySlots, activityStrikeFits, activityToggle, pickTab, rollToggles, slotAction, slotFits, toggleActivity } from "./activity.mjs";
+import { completeActivity, coveredBy, liveBundle, openingBundle } from "./bundles.mjs";
+import { applyDraft, changeDraft, editDraft, plainReading, resetDraft } from "./custom-actions.mjs";
 import { composerEvent, executeHudAction, findHudAction, findStrike, spendHudActions, strikeUsage } from "./execution.mjs";
 import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, mustRollDamage, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollDamageAfterStrike, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
 import { getTargetIntelPresentation, isAlly } from "./target-intel.mjs";
@@ -22,7 +26,7 @@ import { dropHeldAction, fireHeldAction, holdHudAction } from "./held.mjs";
 import { applyRoll, ownsTarget, requestApply } from "./damage-relay.mjs";
 import { applyIncoming, dismissIncoming, incomingView, queueEntries } from "./incoming.mjs";
 import { applyRecovery, dyingState, heroicRecovery, recoveryOutcome, recoveryRecord } from "./dying.mjs";
-import { heroPoints } from "./pf2e.mjs";
+import { bundleEnv, heroPoints } from "./pf2e.mjs";
 import { gentleTextWheel } from "./wheel.mjs";
 import { HEIGHT_PX, heightCss, heightPx } from "./sizes.mjs";
 import { HOTKEYS } from "./keys.mjs";
@@ -40,9 +44,9 @@ import { watchSidebar } from "./sidebar.mjs";
 import { collectSpellData } from "./spells.mjs";
 import { allCardsContext, allLayout, allStrikeFormulas, playerAllContext } from "./all.mjs";
 import { clearRecharge, creatureContext, critRecharges, isCreature, rechargeItemFor, rechargeOf, rollRecharge, setRecharge } from "./creature.mjs";
-import { concealFacts, resetIntel, revealFacts, toggleFact } from "./target-intel.mjs";
+import { concealFacts, creatureKey, factValue, knownLies, partyKey, resetIntel, revealFacts, setFact, toggleFact } from "./target-intel.mjs";
 import { createHistoryMacro, moveStep, saveMacroSteps, stepOf } from "./macro.mjs";
-import { getHudUndoHistory, recordHudMovement, undoHudActionsThrough, undoLastHudAction } from "./undo.mjs";
+import { getHudUndoHistory, recordHudMovement, refundToggle, undoHudActionsThrough, undoLastHudAction } from "./undo.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 // The All panel's height is dragged in 10px steps, between the composer's minimum and the window's room.
@@ -221,6 +225,16 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       closeSearch: ArcHud.#onCloseSearch,
       page: ArcHud.#onPage,
       useCard: ArcHud.#onUseCard,
+      actUse: ArcHud.#onActUse,
+      actBack: ArcHud.#onActBack,
+      actComplete: ArcHud.#onActComplete,
+      cxEdit: ArcHud.#onCxEdit,
+      cxStep: ArcHud.#onCxStep,
+      cxAdd: ArcHud.#onCxAdd,
+      cxRemove: ArcHud.#onCxRemove,
+      cxSave: ArcHud.#onCxSave,
+      cxCancel: ArcHud.#onCxCancel,
+      cxReset: ArcHud.#onCxReset,
       switchCreature: ArcHud.#onSwitchCreature,
       commandCompanion: ArcHud.#onCommandCompanion,
       applyDamage: ArcHud.#onApplyDamage,
@@ -289,6 +303,19 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       recall: ArcHud.#onRecall,
       scan: ArcHud.#onScan,
       resetIntel: ArcHud.#onResetIntel,
+      askPick: ArcHud.#onAskPick,
+      askSend: ArcHud.#onAskSend,
+      answerQuestion: ArcHud.#onAnswerQuestion,
+      qStep: ArcHud.#onQuestionStep,
+      qSend: ArcHud.#onQuestionSend,
+      qNone: ArcHud.#onQuestionNone,
+      intelLie: ArcHud.#onIntelLie,
+      intelLieStep: ArcHud.#onIntelLieStep,
+      intelLieAdd: ArcHud.#onIntelLieAdd,
+      intelLieRemove: ArcHud.#onIntelLieRemove,
+      intelLieReveal: ArcHud.#onIntelLieReveal,
+      intelLieTrue: ArcHud.#onIntelLieTrue,
+      intelLieForget: ArcHud.#onIntelLieForget,
       targetMember: ArcHud.#onTargetMember,
       openSheet: ArcHud.#onOpenSheet,
       rollSave: ArcHud.#onRollSave,
@@ -339,7 +366,9 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   state = { mid: "cards", tab: "favorites", timing: "all", searchOpen: false, query: "", page: 0, partyOpen: false, chip: "", composer: blankComposer(), targetTokens: null, focusTokenId: null, requestedSave: null,
     rtab: "target", unread: 0, chatOpenId: "", chatDraft: "", scale: 1, initiativeKind: "", initiativeKindsOpen: false, spellRank: "all",
-    cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null, incomingOpen: false, incomingId: "", incomingBlock: false };
+    cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null, incomingOpen: false, incomingId: "", incomingBlock: false,
+    // an activity's Add action being picked for, and what was picked for each activity's parts (by item)
+    picking: null, actPicks: {} };
 
   #rollPrompted = "";
   #recovering = false;
@@ -387,6 +416,9 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const queue = this.#damageQueue();
     if (queue) Object.assign(hud, { damageQueue: queue, queueButton: true, counts: { ...hud.counts, damage: queue.length } });
+    const questions = this.#questions();
+    if (questions) Object.assign(hud, { questionRows: questions, questionButton: questions.length > 0 || this.state.composer?.kind === "questions", counts: { ...hud.counts, questions: questions.length } });
+    const askPresentation = this.state.mid === "composer" && this.state.composer.kind === "ask" ? this.#askPresentation() : null;
     let composer = null;
     if (this.state.mid === "composer") {
       const action = hud.actions.find(entry => entry.id === this.state.composer.actionId) ?? null;
@@ -398,12 +430,13 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       const spellDamage = spell ? await spellDamageText(spell, rank, this.#overlay()) : "";
       const areaTokens = spell?.system?.area?.value && area.regionId ? regionTokens(area.regionId) : hud.tokens;
       const areaSaves = spell && area.cast ? savesFromChat(spell, areaTokens, area.castAt ?? 0) : {};
-      composer = buildComposer(this.actor, this.state, { ...hud, targetRows: hud.targetView.rows, ownerEconomy: getCombatEconomy(owner), formulas, spellDamage, areaSaves, focusTokenId: this.state.focusTokenId });
+      composer = buildComposer(this.actor, this.state, { ...hud, targetRows: hud.targetView.rows, ownerEconomy: getCombatEconomy(owner), formulas, spellDamage, areaSaves, focusTokenId: this.state.focusTokenId, askPresentation });
       if (!composer) this.state.mid = "cards";
     }
     if (this.state.mid === "cards" && !hud.cards) {
       hud = buildHudContext(this.actor, view, { spellData });
       if (queue) Object.assign(hud, { damageQueue: queue, queueButton: true, counts: { ...hud.counts, damage: queue.length } });
+      if (questions) Object.assign(hud, { questionRows: questions, questionButton: questions.length > 0, counts: { ...hud.counts, questions: questions.length } });
     }
     // The GM's creature panel: a creature's All tab, instead of the card grid.
     const onAll = !composer && this.state.mid === "cards" && this.state.tab === "all";
@@ -442,6 +475,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#context = { ...hud, composer, creature, allCards, incoming };
     return {
       ...context, ...hud, composer, creature, allCards, incoming, state: this.state, chip: this.state.chip,
+      picking: this.state.picking ? { name: this.state.picking.name } : null,
       cardsView: !composer && !creature, panelGrip: Boolean(creature || allCards), searchOpen: this.state.searchOpen || OPEN_SEARCH_TABS.includes(this.state.tab), searchFixed: OPEN_SEARCH_TABS.includes(this.state.tab), query: this.state.query,
       requestedSave: this.state.requestedSave,
       motion: Object.fromEntries([...this.#motion].map(kind => [kind, true])),
@@ -751,6 +785,74 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       grip?.addEventListener("pointerdown", event => this.#dragChat(event, grip, element));
     }
     if (partId === "main") {
+      // An opened fact editor scrolls into view inside the composer.
+      element.querySelector(".pt-iled")?.scrollIntoView?.({ block: "nearest" });
+      for (const select of element.querySelectorAll("[data-q-type]")) {
+        select.addEventListener("change", event => {
+          const id = event.currentTarget.dataset.qType;
+          const type = event.currentTarget.value;
+          const draft = this.#qdrafts.get(id);
+          const value = Array.isArray(draft) && draft[0]?.value !== undefined ? draft[0].value : 5;
+          this.#qdrafts.set(id, type ? [{ type, value: questionOf(game.messages.get(id))?.fact === "immunities" ? null : value ?? 5 }] : []);
+          this.render({ parts: ["main"] });
+        });
+      }
+      for (const select of element.querySelectorAll("[data-lie-type]")) {
+        select.addEventListener("change", event => {
+          const entry = this.state.composer?.lie?.draft?.[Number(event.currentTarget.dataset.lieType)];
+          if (entry) entry.type = event.currentTarget.value;
+        });
+      }
+      // A false value typed in: kept as it's typed (Send reads it), redrawn on Enter.
+      for (const input of element.querySelectorAll("[data-q-value], [data-lie-value]")) {
+        // A click selects the whole number, so typing replaces it.
+        input.addEventListener("focus", event => { event.currentTarget.select(); event.currentTarget.dataset.fresh = "1"; });
+        input.addEventListener("mouseup", event => {
+          if (!event.currentTarget.dataset.fresh) return;
+          event.preventDefault();
+          delete event.currentTarget.dataset.fresh;
+        });
+        input.addEventListener("input", event => {
+          const box = event.currentTarget;
+          const value = typedNumber(box.value);
+          if (value === null) return;
+          if (box.dataset.qValue !== undefined) this.#setQuestionValue(box.dataset.qValue, value);
+          else this.#setLieValue(box.dataset.lieValue, value);
+        });
+        input.addEventListener("keydown", event => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          event.currentTarget.blur();
+          this.render({ parts: ["main"] });
+        });
+      }
+      // The GM's change to an action: its selects, and numbers typed in (kept as typed, redrawn on Enter).
+      for (const select of element.querySelectorAll("[data-cx], [data-cx-kind], [data-cx-when]")) {
+        select.addEventListener("change", event => {
+          const box = event.currentTarget;
+          const [field, index] = box.dataset.cx ? [box.dataset.cx, -1] : box.dataset.cxKind !== undefined ? ["kind", box.dataset.cxKind] : ["when", box.dataset.cxWhen];
+          this.#editChange({ field, index: Number(index), value: box.value });
+        });
+      }
+      for (const input of element.querySelectorAll("[data-cx-num]")) {
+        input.addEventListener("focus", event => { event.currentTarget.select(); event.currentTarget.dataset.fresh = "1"; });
+        input.addEventListener("mouseup", event => {
+          if (!event.currentTarget.dataset.fresh) return;
+          event.preventDefault();
+          delete event.currentTarget.dataset.fresh;
+        });
+        input.addEventListener("input", event => {
+          const box = event.currentTarget;
+          const value = typedNumber(box.value);
+          if (value !== null) this.#editChange({ field: box.dataset.cxNum, index: Number(box.dataset.index ?? -1), value }, false);
+        });
+        input.addEventListener("keydown", event => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          event.currentTarget.blur();
+          this.render({ parts: ["main"] });
+        });
+      }
       // The All panel's top edge has a grip.
       const panelGrip = element.querySelector("[data-panel-grip]");
       panelGrip?.addEventListener("pointerdown", event => this.#dragPanel(event, panelGrip));
@@ -972,7 +1074,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       // the GM's damage queue isn't about one creature, so it stays open
       const queue = this.state.mid === "composer" && this.state.composer?.kind === "damage" ? this.state.composer : null;
       this.state = { ...this.state, mid: "cards", tab, timing: HUD_TIMING_FILTERS.includes(filters.timing) ? filters.timing : "all", favFilter: FAVORITE_FILTERS.includes(filters.favorites) ? filters.favorites : "all", searchOpen: false, query: "", page: 0, chip: "", composer: blankComposer(), initiativeKind: "",
-        cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null, incomingOpen: false, incomingId: "", incomingBlock: false };
+        cat: "all", pick: "", menuOpen: false, crQuery: "", lastStrike: null, crOut: null, incomingOpen: false, incomingId: "", incomingBlock: false, picking: null };
       if (queue) Object.assign(this.state, { mid: "composer", composer: queue });
     }
     this.actor = actor;
@@ -1038,10 +1140,18 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async #closeComposer() {
     if (this.state.mid !== "composer") return this.render({ parts: ["main"] });
+    // Closing Ask about without picking: the check reveals in the GM's order.
+    if (this.state.composer?.kind === "ask") sendAsk(this.state.composer.messageId, null);
     const closing = this.state.composer;
     await sinkComposer(this.element);
     // Something else opened while it sank (a card clicked mid-close): that one stays open.
     if (this.state.composer !== closing) return this.render({ parts: ["main"] });
+    // A part used from its activity (the Strike of Sudden Charge) goes back to the activity.
+    if (closing?.returnTo) {
+      this.#play("swap");
+      this.state.composer = { ...blankComposer(), ...closing.returnTo };
+      return this.render({ parts: ["main", "target"] });
+    }
     this.#play("close");
     this.state.mid = "cards";
     this.state.chip = "";
@@ -1294,6 +1404,9 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @this {ArcHud} */
   static async #onUseCard(event, target) {
     const id = target.dataset.cardId;
+    // An activity's own cards, and a card picked for one of its parts.
+    if (String(id ?? "").startsWith("act:")) return this.#activityCard(id);
+    if (this.state.picking) return this.#pickInto(id);
     if (target.dataset.saved) return this.#loadSequence(id);
     // The Proficiencies tab rolls the check straight away; Shift rolls it secretly.
     if (target.dataset.check) {
@@ -1310,6 +1423,162 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (action.kind === "macro") return this.#openComposer({ kind: "macro", macroId: action.macroId, actionId: "" });
     // Strikes open on the Strike, or on Reload when the weapon is empty.
     this.#openComposer({ kind: "action", actionId: action.id, sub: "" });
+  }
+
+  /** The activity a card belongs to: the one whose composer is open, else the turn's running activity. */
+  #activityItem() {
+    if (this.state.mid === "composer" && this.state.composer.kind === "action") {
+      const action = this.#action(this.state.composer.actionId);
+      const item = action?.kind === "item-action" ? (action.ownerActor ?? this.actor)?.items?.get?.(action.itemId) : null;
+      if (item) return { item, action, owner: action.ownerActor ?? this.actor, composer: this.state.composer };
+    }
+    const bundle = liveBundle(getCombatEconomy(this.actor)?.bundle);
+    const item = bundle?.itemId ? this.actor?.items?.get?.(bundle.itemId) : null;
+    const action = item ? this.#action(`item:${item.id}`) : null;
+    return item && action ? { item, action, owner: this.actor, composer: null } : null;
+  }
+
+  /**
+   * An activity's card. Add action sends the player to the tab with what fits, to pick; a filled part opens that
+   * action's composer, one level down, which comes back to the activity when it closes; a movement card on the grid
+   * opens the activity.
+   */
+  #activityCard(id) {
+    const [, act, raw] = String(id).split(":");
+    const found = this.#activityItem();
+    if (!found) return undefined;
+    const { item, action, owner, composer } = found;
+    const home = composer ? { ...composer } : { ...blankComposer(), kind: "action", actionId: action.id, sub: "", started: true };
+    if (act === "move") return composer ? undefined : this.#openComposer(home);
+    const slot = activitySlots(activityOf(owner, item))[Number(raw)];
+    if (!slot) return undefined;
+    const actions = this.#context?.actions ?? [];
+    if (act === "pick") {
+      this.state.picking = { itemId: item.id, slot: Number(raw), kinds: slot.kinds, only: slot.only, ikon: slot.ikon, name: item.name, home, tab: this.state.tab };
+      this.#play(this.state.mid === "composer" ? "close" : "cards");
+      this.state = { ...this.state, mid: "cards", tab: pickTab(slot, actions), page: 0, searchOpen: false, query: "" };
+      return this.render({ parts: ["main", "rail"] });
+    }
+    const part = slotAction(slot, actions, this.state.actPicks?.[item.id]?.[Number(raw)]);
+    if (act === "use" && part) return this.#openComposer({ kind: "action", actionId: part.id, sub: "", returnTo: home });
+    return undefined;
+  }
+
+  /** The card picked for an activity's Add action goes into its part, and the player goes back to the activity. */
+  #pickInto(id) {
+    const picking = this.state.picking;
+    if (!slotFits({ kinds: picking.kinds, only: picking.only, ikon: picking.ikon }, this.#action(id))) return undefined;
+    this.state.actPicks = { ...this.state.actPicks, [picking.itemId]: { ...(this.state.actPicks?.[picking.itemId] ?? {}), [picking.slot]: id } };
+    return this.#endPicking();
+  }
+
+  #endPicking() {
+    const picking = this.state.picking;
+    this.state.picking = null;
+    this.#play("open");
+    this.state = { ...this.state, tab: picking.tab, page: 0, mid: "composer", composer: { ...picking.home }, searchOpen: false, query: "" };
+    return this.render({ parts: ["main", "rail"] });
+  }
+
+  /** @this {ArcHud} */
+  static #onActBack() {
+    if (this.state.picking) return this.#endPicking();
+    return undefined;
+  }
+
+  /** The activity footer's button for its next part (the picked Strike). @this {ArcHud} */
+  static #onActUse(event, target) {
+    return this.#activityCard(`act:use:${target.dataset.act}`);
+  }
+
+  /**
+   * Complete: the activity is done; whatever it didn't use is given up and any attacks it held back count now.
+   * @this {ArcHud}
+   */
+  static async #onActComplete() {
+    const found = this.#activityItem();
+    const economy = found ? getCombatEconomy(found.owner) : null;
+    if (economy && activityBundle(economy.bundle, found.item) && canUpdateCombatant(economy.combatant)) {
+      const done = completeActivity(economy);
+      await economy.combatant.update({ [`flags.${MODULE_ID}.economy.attacks`]: done.attacks, [`flags.${MODULE_ID}.economy.bundle`]: null });
+    }
+    if (found) await this.#activityOptionsOff(found.owner);
+    if (this.state.mid === "composer") this.state.composer.returnTo = null;
+    await this.#closeComposer();
+    this.render({ parts: ["hero", "rail"] });
+  }
+
+  /* The GM's change to an action ---------- */
+
+  /** The action the open composer is about, and PF2e's reading of it (its cost and, for an activity, its parts). */
+  #changeSubject() {
+    if (this.state.mid !== "composer" || this.state.composer.kind !== "action") return null;
+    const action = this.#action(this.state.composer.actionId);
+    if (!action || !["item-action", "system-action"].includes(action.kind)) return null;
+    const owner = action.ownerActor ?? this.actor;
+    const item = action.kind === "item-action" ? owner?.items?.get?.(action.itemId) : null;
+    const subject = item ?? { actionSlug: action.actionSlug, name: action.name };
+    const opened = item ? openingBundle(owner, { item, plain: true })
+      : openingBundle(owner, { slug: action.actionSlug, name: action.name, movement: Boolean(setting("trackMovement", true)), plain: true });
+    return { owner, subject, read: plainReading(action.baseCost ?? action.cost, opened) };
+  }
+
+  /** The pen: opens the editor on the change already made, else on PF2e's reading; again, closes it. @this {ArcHud} */
+  static #onCxEdit() {
+    const composer = this.state.composer;
+    if (composer.cx) return ArcHud.#onCxCancel.call(this);
+    const found = game.user?.isGM ? this.#changeSubject() : null;
+    if (!found) return undefined;
+    composer.cx = changeDraft(found.owner, found.subject, found.read);
+    composer.cxRead = found.read;
+    return this.render({ parts: ["main"] });
+  }
+
+  #editChange(edit, redraw = true) {
+    const composer = this.state.composer;
+    if (!composer.cx) return undefined;
+    composer.cx = editDraft(composer.cx, edit);
+    return redraw ? this.render({ parts: ["main"] }) : undefined;
+  }
+
+  /** @this {ArcHud} */
+  static #onCxStep(event, target) {
+    const draft = this.state.composer.cx;
+    if (!draft) return undefined;
+    const index = Number(target.dataset.index ?? -1);
+    const field = target.dataset.field;
+    const current = field === "attacks" ? draft.attacks : draft.includes?.[index]?.count;
+    return this.#editChange({ field, index, value: (Number(current) || 0) + (Number(target.dataset.step) || 0) });
+  }
+
+  /** @this {ArcHud} */
+  static #onCxAdd() { return this.#editChange({ field: "add" }); }
+
+  /** @this {ArcHud} */
+  static #onCxRemove(event, target) { return this.#editChange({ field: "remove", index: Number(target.dataset.index) }); }
+
+  /** Reset to PF2e: the editor goes back to what PF2e says; Save keeps it. @this {ArcHud} */
+  static #onCxReset() {
+    const composer = this.state.composer;
+    if (!composer.cx) return undefined;
+    composer.cx = resetDraft(composer.cx, composer.cxRead);
+    return this.render({ parts: ["main"] });
+  }
+
+  /** @this {ArcHud} */
+  static #onCxCancel() {
+    Object.assign(this.state.composer, { cx: null, cxRead: null });
+    return this.render({ parts: ["main"] });
+  }
+
+  /** Save: the change is kept for the world, and every HUD reads it again. @this {ArcHud} */
+  static async #onCxSave() {
+    const composer = this.state.composer;
+    if (!composer.cx || !game.user?.isGM) return undefined;
+    const { cx, cxRead } = composer;
+    Object.assign(composer, { cx: null, cxRead: null });
+    await applyDraft(cx, cxRead);
+    return this.render({ parts: ["main", "hero"] });
   }
 
   /**
@@ -1528,6 +1797,12 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!action) return;
     const reloading = Boolean(this.#context?.composer?.reloadView);
     const token = this.#targetToken();
+    // A Strike that isn't the one an activity holds doesn't get the activity's extra damage; one made with an activity's
+    // option switched on outside the HUD (Fracture Mountains on the sheet's Strike) is that activity.
+    if (action.kind === "strike") {
+      await this.#activityOptionsOff(action.ownerActor ?? this.actor, action);
+      await this.#activityFromOption(action.ownerActor ?? this.actor, action);
+    }
     const result = await this.#execute(action, { selections: this.#picks(), event });
     // An order opens the HUD of the creature it went to.
     const ordered = result?.success ? this.#orderedToken(action, result) : null;
@@ -1557,8 +1832,66 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const spell = base ? spellAtRank(base, null, this.#overlay()) : null;
     const lasting = Boolean(spell && (spell.system?.area?.value || Object.keys(spell.system?.damage ?? {}).length));
     if (lasting) composer.area = { ...(composer.area ?? {}), cast: true, castAt: Date.now() - 1000, rank: this.#castRank(action) };
-    this.#afterUse(result, { keepComposer: action.kind === "strike" || lasting || Boolean(check) });
+    // An activity that holds other actions stays open on its cards, showing what it has used, until it is completed.
+    const owner = action.ownerActor ?? this.actor;
+    const begun = Boolean(result?.success && action.kind === "item-action" && activityBundle(getCombatEconomy(owner)?.bundle, owner?.items?.get?.(action.itemId)));
+    if (begun) composer.started = true;
+    // PF2e's own switch for it (Fracture Mountains' damage) goes on with the activity, and off once it's over.
+    if (begun) await this.#activityOptionOn(owner, owner.items.get(action.itemId));
+    // (a Strike whose damage is still to be rolled keeps it until the damage is)
+    if (result?.success && !mustRollDamage(composer.result)) await this.#activityOptionsOff(owner);
+    this.#afterUse(result, { keepComposer: action.kind === "strike" || lasting || Boolean(check) || begun });
     this.render({ parts: ["hero", "rail"] });
+  }
+
+  /** The activities' options the HUD switched on (by creature and option): the ones it switches off again. */
+  #optionsOn = new Set();
+
+  /** Switch on PF2e's own option for an activity that has one, for its Strike; it goes off when the turn passes, if not before. */
+  async #activityOptionOn(owner, item) {
+    const toggle = activityToggle(owner, item);
+    if (!toggle || toggle.checked || toggle.enabled === false || !owner?.toggleRollOption) return;
+    await owner.toggleRollOption(toggle.domain, toggle.option, toggle.itemId ?? null, true);
+    await rememberTurnToggle(owner, { domain: toggle.domain, option: toggle.option, itemId: toggle.itemId ?? null }, true);
+    this.#optionsOn.add(`${owner.uuid ?? owner.id}:${toggle.option}`);
+  }
+
+  /** A Strike made with an activity's option on but the activity not running: use the activity first, so the Strike is its. */
+  async #activityFromOption(owner, strike) {
+    if (!owner || !setting("trackBundles", true)) return;
+    const open = liveBundle(getCombatEconomy(owner)?.bundle);
+    for (const toggle of rollToggles(owner)) {
+      if (!toggle.checked) continue;
+      const item = toggleActivity(owner, toggle);
+      if (!item || open?.itemId === item.id || !activityStrikeFits(owner, item, strike)) continue;
+      const key = `${toggle.domain}:${toggle.option}:${toggle.itemId ?? ""}`;
+      const result = await this.#execute(this.#action(`item:${item.id}`) ?? { id: `item:${item.id}`, ownerActor: strike.ownerActor }, { toggle: key });
+      if (!result?.success) continue;
+      await rememberTurnToggle(owner, { domain: toggle.domain, option: toggle.option, itemId: toggle.itemId ?? null }, true);
+      this.#optionsOn.add(`${owner.uuid ?? owner.id}:${toggle.option}`);
+      return;
+    }
+  }
+
+  /**
+   * Switch off an activity's own option the HUD switched on, once the activity is over (its Strike and the Strike's
+   * damage made, completed, or given up); with `strike`, before a Strike the running activity doesn't hold. One switched
+   * on outside the HUD (on the sheet's Strike) and never used through it is left as the player set it.
+   */
+  async #activityOptionsOff(owner, strike = null) {
+    if (!owner?.toggleRollOption || !setting("trackBundles", true)) return;
+    const open = liveBundle(getCombatEconomy(owner)?.bundle);
+    for (const toggle of rollToggles(owner)) {
+      if (!toggle.checked) continue;
+      const item = toggleActivity(owner, toggle);
+      if (!item) continue;
+      const key = `${owner.uuid ?? owner.id}:${toggle.option}`;
+      const running = open?.itemId === item.id;
+      if (strike ? !running || coveredBy(open, "strike", strike, bundleEnv(owner)) : running || !this.#optionsOn.has(key)) continue;
+      this.#optionsOn.delete(key);
+      await owner.toggleRollOption(toggle.domain, toggle.option, toggle.itemId ?? null, false);
+      await rememberTurnToggle(owner, { domain: toggle.domain, option: toggle.option, itemId: toggle.itemId ?? null }, false);
+    }
   }
 
   /** The token of the creature a command went to: the commanded minion, or the thrall picked for Command a Thrall. */
@@ -1601,6 +1934,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const action = this.#action(composer.actionId);
     if (!await this.#rollDamageInto(composer, action, this.#picks(), target.dataset.kind === "critical" ? "critical" : "damage")) return;
     if (composer.result.tokenId) composer.results = { ...(composer.results ?? {}), [composer.result.tokenId]: composer.result };
+    await this.#activityOptionsOff(action?.ownerActor ?? this.actor);
     this.render({ parts: ["main", "target"] });
   }
 
@@ -1859,9 +2193,28 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!owner?.toggleRollOption) return;
     const toggle = (this.#context?.composer?.groups ?? []).flatMap(group => group.toggles ?? []).find(entry => entry.domain === domain && entry.option === option) ?? null;
     const on = !(toggle?.checked ?? target.classList?.contains?.("on") ?? false);
+    // An activity's own switch (Fracture Mountains): switching it on uses the activity, its card, its actions and the
+    // Strike it holds; switching it off before the Strike gives them back.
+    const activity = setting("trackBundles", true) ? toggleActivity(owner, { domain, option, itemId }) : null;
+    if (activity) {
+      const key = `${domain}:${option}:${itemId || ""}`;
+      if (on) {
+        const result = await this.#execute(this.#action(`item:${activity.id}`) ?? { id: `item:${activity.id}`, ownerActor: action?.ownerActor }, { toggle: key });
+        if (!result?.success) return this.render({ parts: ["main", "rail"] });
+      }
+      await owner.toggleRollOption(domain, option, itemId || null, on);
+      await rememberTurnToggle(owner, { domain, option, itemId: itemId || null }, on);
+      if (on) this.#optionsOn.add(`${owner.uuid ?? owner.id}:${option}`); else this.#optionsOn.delete(`${owner.uuid ?? owner.id}:${option}`);
+      const open = liveBundle(getCombatEconomy(owner)?.bundle);
+      if (!on && open?.itemId === activity.id && !open.credits.some(credit => Number(credit.used) > 0)) await refundToggle(owner, key);
+      return this.render({ parts: ["main", "hero", "rail"] });
+    }
     const actions = Number(target.dataset.actions) || 0;
     await owner.toggleRollOption(domain, option, itemId || null, on);
-    if (on && actions) await spendHudActions(owner, { actions, name: toggle?.label ?? "" });
+    // Switched back off on the turn it was switched on: its actions come back.
+    const key = `${domain}:${option}:${itemId || ""}`;
+    if (on && actions) await spendHudActions(owner, { actions, name: toggle?.label ?? "", toggle: key });
+    if (!on) await refundToggle(owner, key);
     // An ability that lasts "until the end of your turn" (Stoke Flames) is switched off when the turn passes.
     if (toggle?.lasts === "turn") await rememberTurnToggle(owner, { domain, option, itemId: itemId || null }, on);
     this.render({ parts: ["main", "rail"] });
@@ -2201,6 +2554,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onUndoTo(event, target) {
     const result = await undoHudActionsThrough(this.actor, target.dataset.index);
     if (!result.success) ui.notifications.warn(result.reason);
+    await this.#activityOptionsOff(this.actor);
     ArcHud.#noteRevertedDamage(result.reverted);
     this.render({ parts: ["main", "hero", "rail"] });
   }
@@ -2209,6 +2563,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onUndoLast() {
     if (this.state.composer) this.state.composer.endMenu = false;
     const result = await undoLastHudAction(this.actor);
+    if (result.success) await this.#activityOptionsOff(this.actor);
     if (result.success) ui.notifications.info(game.i18n.format("ARCHUD.Notifications.ActionNameWasUndone", { actionName: result.actionName }));
     else ui.notifications.warn(result.reason);
     ArcHud.#noteRevertedDamage(result.reverted);
@@ -2771,6 +3126,181 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const actor = this.#intelActor();
     if (!actor || !game.user.isGM) return;
     await resetIntel(actor);
+    this.render({ parts: ["main", "target"] });
+  }
+
+  /** The GM's editor for a fact's value, opened from its mask: the made-up value it holds, else the real one. */
+  /** @this {ArcHud} */
+  static #onIntelLie(event, target) {
+    const actor = this.#intelActor();
+    const composer = this.state.composer;
+    const fact = target.dataset.fact;
+    if (!actor || !composer || !game.user.isGM || !fact) return;
+    if (composer.lie?.fact === fact) composer.lie = null;
+    else {
+      const lies = knownLies(partyKey(null), creatureKey(actor));
+      const value = fact in lies ? lies[fact] : factValue(actor, fact);
+      composer.lie = { fact, actor: actor.id, draft: Array.isArray(value) ? value.map(entry => ({ ...entry })) : value };
+    }
+    this.render({ parts: ["main"] });
+  }
+
+  /** @this {ArcHud} */
+  static #onIntelLieStep(event, target) {
+    const lie = this.state.composer?.lie;
+    if (!lie) return;
+    const step = Number(target.dataset.step) || 0;
+    const current = Array.isArray(lie.draft) ? lie.draft[Number(target.dataset.index)]?.value : lie.draft;
+    this.#setLieValue(target.dataset.index ?? "", (Number(current) || 0) + step);
+    this.render({ parts: ["main"] });
+  }
+
+  /** The Intel editor's false value: a number (Hit Points at least 1), or one weakness/resistance's amount. */
+  #setLieValue(index, value) {
+    const lie = this.state.composer?.lie;
+    if (!lie) return;
+    if (Array.isArray(lie.draft)) {
+      const entry = lie.draft[Number(index)];
+      if (entry) entry.value = Math.max(1, value);
+    } else lie.draft = Math.max(lie.fact === "hp" ? 1 : -99, value);
+  }
+
+  /** @this {ArcHud} */
+  static #onIntelLieAdd() {
+    const lie = this.state.composer?.lie;
+    if (!Array.isArray(lie?.draft)) return;
+    const taken = new Set(lie.draft.map(entry => entry.type));
+    const type = LIE_DAMAGE_TYPES.find(entry => !taken.has(entry)) ?? LIE_DAMAGE_TYPES[0];
+    lie.draft.push({ type, value: lie.fact === "immunities" ? null : 5 });
+    this.render({ parts: ["main"] });
+  }
+
+  /** @this {ArcHud} */
+  static #onIntelLieRemove(event, target) {
+    const lie = this.state.composer?.lie;
+    if (!Array.isArray(lie?.draft)) return;
+    lie.draft.splice(Number(target.dataset.index), 1);
+    this.render({ parts: ["main"] });
+  }
+
+  /** Reveal the fact with the editor's value: false unless it's the real one. */
+  /** @this {ArcHud} */
+  static async #onIntelLieReveal() {
+    const { question, fact, draft } = this.state.composer.lie ?? {};
+    await this.#settleLie(actor => question ? answerQuestion(question, { lie: draft }) : setFact(actor, fact, { lie: draft }));
+  }
+
+  /** @this {ArcHud} */
+  static async #onIntelLieTrue() {
+    await this.#settleLie(actor => setFact(actor, this.state.composer.lie.fact, { lie: null }));
+  }
+
+  /** @this {ArcHud} */
+  static async #onIntelLieForget() {
+    await this.#settleLie(actor => concealFacts(actor, [this.state.composer.lie.fact]));
+  }
+
+  /* ---------- Recall Knowledge: the player's pick, the GM's questions ---------- */
+
+  /** After this creature's Recall Knowledge check: ask which fact the player wants to know. */
+  openAsk({ messageId, target, roller }) {
+    if (!this.rendered || !roller || !sameActor(roller, this.actor)) return false;
+    // After the HUD's own Recall Knowledge has finished with its composer.
+    const open = () => {
+      if (this.state.mid === "composer" && this.state.composer.kind === "ask") sendAsk(this.state.composer.messageId, null);
+      this.#openComposer({ kind: "ask", messageId, target, pick: null });
+    };
+    const settle = (tries = 0) => (hudActing() && tries < 50 ? setTimeout(() => settle(tries + 1), 100) : open());
+    settle();
+    return true;
+  }
+
+  #askPresentation() {
+    const ref = globalThis.fromUuidSync?.(this.state.composer.target) ?? null;
+    const doc = ref?.documentName === "Token" ? ref : null;
+    const token = doc?.object ?? (doc ? { actor: doc.actor, document: doc } : null) ?? (ref?.getActiveTokens?.()[0] ?? (ref?.documentName === "Actor" ? { actor: ref, document: { playersCanSeeName: true } } : null));
+    return token?.actor ? getTargetIntelPresentation(token, { viewerActor: this.actor, user: game.user }) : null;
+  }
+
+  /** @this {ArcHud} */
+  static #onAskPick(event, target) {
+    if (this.state.composer?.kind !== "ask") return;
+    this.state.composer.pick = this.state.composer.pick === target.dataset.fact ? null : target.dataset.fact;
+    this.render({ parts: ["main"] });
+  }
+
+  /** @this {ArcHud} */
+  static async #onAskSend() {
+    const composer = this.state.composer;
+    if (composer?.kind !== "ask" || !composer.pick) return;
+    const { messageId, pick } = composer;
+    composer.kind = "";
+    await this.#closeComposer();
+    sendAsk(messageId, pick);
+  }
+
+  /** The GM's Write it: Intel on that creature, the editor open on the fact with a made-up value; Reveal answers. */
+  openIntelLie({ tokenId, fact, draft, question }) {
+    if (!this.rendered || !game.user.isGM || !canvas?.tokens?.get?.(tokenId)?.actor) return false;
+    const actor = canvas.tokens.get(tokenId).actor;
+    this.#openComposer({ kind: "defenses", subject: "target", tokenId, lie: { fact, actor: actor.id, draft, question } });
+    return true;
+  }
+
+  #qdrafts = new Map();
+
+  /** The GM's open questions as rows, each with the made-up value it starts from (kept between renders). */
+  #questions() {
+    if (!game.user?.isGM) return null;
+    const open = openQuestions();
+    for (const id of [...this.#qdrafts.keys()]) if (!open.some(message => message.id === id)) this.#qdrafts.delete(id);
+    return open.map(message => {
+      if (!this.#qdrafts.has(message.id)) this.#qdrafts.set(message.id, questionDraft(questionOf(message)));
+      return questionRow(message, this.#qdrafts.get(message.id));
+    }).filter(Boolean);
+  }
+
+  /** @this {ArcHud} */
+  static async #onAnswerQuestion(event, target) {
+    await questionAction(target.dataset.messageId, target.dataset.answer);
+  }
+
+  /** @this {ArcHud} */
+  static #onQuestionStep(event, target) {
+    const id = target.dataset.id;
+    const draft = this.#qdrafts.get(id);
+    const current = Array.isArray(draft) ? draft[0]?.value : draft;
+    this.#setQuestionValue(id, (Number(current) || 0) + (Number(target.dataset.step) || 0));
+    this.render({ parts: ["main"] });
+  }
+
+  /** A question's false value in the Questions list, as #setLieValue. */
+  #setQuestionValue(id, value) {
+    const draft = this.#qdrafts.get(id);
+    if (Array.isArray(draft)) { if (draft[0]) draft[0].value = Math.max(1, value); }
+    else this.#qdrafts.set(id, Math.max(questionOf(game.messages.get(id))?.fact === "hp" ? 1 : -99, value));
+  }
+
+  /** @this {ArcHud} */
+  static async #onQuestionSend(event, target) {
+    const id = target.dataset.id;
+    await answerQuestion(id, { lie: this.#qdrafts.get(id) });
+    this.#qdrafts.delete(id);
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  /** @this {ArcHud} */
+  static async #onQuestionNone(event, target) {
+    await answerQuestion(target.dataset.id, { none: true });
+    this.#qdrafts.delete(target.dataset.id);
+    this.render({ parts: ["main", "rail"] });
+  }
+
+  async #settleLie(write) {
+    const actor = this.#intelActor();
+    if (!actor || !game.user.isGM || this.state.composer?.lie?.actor !== actor.id) return;
+    await write(actor);
+    this.state.composer.lie = null;
     this.render({ parts: ["main", "target"] });
   }
 

@@ -8,11 +8,12 @@
  *  - Mechanic auto reveal: facts the dice expose (AC after an attack, a save after the creature rolls it,
  *                          a weakness/resistance/immunity once damage triggers it).
  *
- * The GM can also hand out facts by hand in the Recall Knowledge and mechanic modes.
+ * The GM can also hand out facts by hand in the Recall Knowledge and mechanic modes, true or false. A false fact keeps
+ * its made-up value in the entry's lies; players see it as they would the true one.
  * Knowledge is stored per party and per creature (all tokens of one world actor share it).
  */
 import {
-  DEFAULT_HEALTH_BANDS, DEFAULT_RECALL_ORDER, GRANTABLE_MODES, HEALTH_INDICATION, INTEL_FACTS, INTEL_FACT_IDS, IWR_KEYS, MODULE_ID,
+  DEFAULT_HEALTH_BANDS, DEFAULT_RECALL_ORDER, GRANTABLE_MODES, HP_DISPLAY, INTEL_FACTS, INTEL_FACT_IDS, IWR_KEYS, LIE_DAMAGE_TYPES, MODULE_ID,
   REVEAL_MODES, REVEAL_MODE_LABELS, SAVE_KEYS, clamp, number, setting
 } from "./constants.mjs";
 import {
@@ -53,7 +54,24 @@ export function healthPercent(pool) {
 export function qualitativeHealth(pool, bands = healthBands()) {
   const percent = healthPercent(pool);
   const band = percent <= 0 ? bands.at(-1) : bands.find(entry => percent >= entry.min && entry.min > 0) ?? bands.at(-2) ?? bands.at(-1);
-  return { id: band?.id ?? "", label: band?.label ?? "", percent, bar: percent <= 0 ? 0 : Math.max(6, band?.min ?? 0) };
+  // The bar split into one segment per band above Down, filled up to this band.
+  const live = bands.filter(entry => entry.min > 0);
+  const filled = percent <= 0 ? 0 : live.filter(entry => entry.min <= (band?.min ?? 0)).length;
+  return { id: band?.id ?? "", label: band?.label ?? "", percent, bar: percent <= 0 ? 0 : Math.max(6, band?.min ?? 0), segments: { filled, total: live.length } };
+}
+
+/** Target HP estimates or the HP bar: Off, Contextual or On. */
+export function hpDisplay(kind) {
+  const value = String(setting(kind === "bar" ? "hpBar" : "hpEstimate", HP_DISPLAY.ON) || "");
+  return Object.values(HP_DISPLAY).includes(value) ? value : HP_DISPLAY.ON;
+}
+
+/** A made-up maximum keeps the damage the creature has really taken: it shows as hurt as it is, out of the false total. */
+export function falseHitPoints(pool, max) {
+  const fake = Math.max(1, Math.round(number(max)));
+  const lost = Math.max(0, number(pool?.max) - number(pool?.value));
+  const value = number(pool?.value) <= 0 ? 0 : clamp(fake - lost, 1, fake);
+  return { value, max: fake, temp: 0 };
 }
 
 export function creatureKey(actor) {
@@ -75,6 +93,67 @@ export function knownFacts(party, creature) {
   return Array.isArray(facts) ? facts.map(String) : [];
 }
 
+/** The made-up values the party holds for a creature, by fact. */
+export function knownLies(party, creature) {
+  const lies = readStore()?.[party]?.[creature]?.lies;
+  return lies && typeof lies === "object" ? { ...lies } : {};
+}
+
+/** A fact's value as the HUD shows it: a number, or a weakness/resistance/immunity list. */
+export function factValue(actor, fact) {
+  if (fact === "level") return actorLevel(actor);
+  if (fact === "hp") return number(hitPoints(actor).max);
+  if (fact === "ac") return armorClass(actor);
+  if (SAVE_KEYS.includes(fact)) return saveModifier(actor, fact);
+  if (IWR_KEYS.includes(fact)) return (immunitiesWeaknessesResistances(actor)[fact] ?? []).map(entry => ({ type: entry.type || iwrSlug(entry.label), value: entry.value ?? null }));
+  return null;
+}
+
+const signedText = value => (number(value) >= 0 ? `+${number(value)}` : String(number(value)));
+
+/** How a weakness, resistance or immunity reads in a list: "cold 5", "poison". */
+export function iwrText(entry) {
+  const type = String(entry?.type ?? "").replace(/-/g, " ");
+  return entry?.value === null || entry?.value === undefined || entry?.value === "" ? type : `${type} ${number(entry.value)}`;
+}
+
+/** A fact's value as text: "23", "+13", "cold 5, fire 5", "None". */
+export function factText(fact, value) {
+  if (IWR_KEYS.includes(fact)) return Array.isArray(value) && value.length ? value.map(iwrText).join(", ") : "None";
+  if (SAVE_KEYS.includes(fact)) return signedText(value);
+  return String(number(value));
+}
+
+/** Whether a made-up value is the same as the truth (then it isn't a lie). */
+export function sameFact(fact, left, right) {
+  if (!IWR_KEYS.includes(fact)) return number(left) === number(right);
+  const key = list => (Array.isArray(list) ? list : []).map(entry => `${iwrSlug(entry.type)}:${entry.value ?? ""}`).sort().join("|");
+  return key(left) === key(right);
+}
+
+const spread = (rng, low, high) => (low + Math.floor(rng() * (high - low + 1))) * (rng() < 0.5 ? -1 : 1);
+
+/** A believable wrong value for a fact: a number a few points off, a total some way off, a weakness the creature
+ *  doesn't have, or the ones it has left out. */
+export function inventLie(actor, fact, rng = Math.random) {
+  if (fact === "level") return Math.max(-1, actorLevel(actor) + spread(rng, 1, 2));
+  if (fact === "ac" || SAVE_KEYS.includes(fact)) return number(factValue(actor, fact)) + spread(rng, 2, 4);
+  if (fact === "hp") {
+    const max = Math.max(1, number(hitPoints(actor).max));
+    const lie = Math.max(1, Math.round(max * (rng() < 0.5 ? 0.55 + rng() * 0.3 : 1.2 + rng() * 0.5)));
+    return lie === max ? max + 5 : lie;
+  }
+  if (IWR_KEYS.includes(fact)) {
+    const all = immunitiesWeaknessesResistances(actor);
+    if ((all[fact] ?? []).length) return [];
+    const taken = new Set(IWR_KEYS.flatMap(key => (all[key] ?? []).map(entry => iwrSlug(entry.type || entry.label))));
+    const free = LIE_DAMAGE_TYPES.filter(type => !taken.has(type));
+    const type = free[Math.floor(rng() * free.length) % free.length] ?? "cold";
+    return [{ type, value: fact === "immunities" ? null : Math.max(2, Math.round(number(actorLevel(actor)) / 2) + 3) }];
+  }
+  return null;
+}
+
 /** Allies, player-owned creatures and party members are never hidden from the party. */
 export function isAlly(actor, viewer = globalThis.game?.user) {
   if (!actor) return false;
@@ -83,38 +162,53 @@ export function isAlly(actor, viewer = globalThis.game?.user) {
   return Boolean(viewer && !viewer.isGM && actor.testUserPermission?.(viewer, "OBSERVER"));
 }
 
-/** What players see of a creature's health (Health indication); an old world's health band switch decides where it starts. */
-export function healthIndication() {
-  const value = String(setting("healthIndication", "") || "");
-  if (Object.values(HEALTH_INDICATION).includes(value)) return value;
-  return setting("showHealthBand", true) === false ? HEALTH_INDICATION.HIDDEN : HEALTH_INDICATION.INTEL;
-}
-
-/** The next facts Recall Knowledge reveals. Hit Points is skipped unless Health indication is Reveal with intel (revealing it changes
- *  nothing otherwise). */
+/** The next facts Recall Knowledge reveals, in the GM's order. */
 export function nextRecallFacts(known = [], count = 1, order = recallOrder()) {
   const have = new Set(known);
-  const hpCounts = healthIndication() === HEALTH_INDICATION.INTEL;
-  return order.filter(fact => !have.has(fact) && (fact !== "hp" || hpCounts)).slice(0, Math.max(0, count));
+  return order.filter(fact => !have.has(fact)).slice(0, Math.max(0, count));
 }
 
 export function canWriteIntel(user = globalThis.game?.user) {
   return Boolean(user?.isGM);
 }
 
-/** Add facts to what a party knows about a creature. GM only (the store is a world setting). */
-export async function revealFacts(targetActor, facts = [], { party = partyKey(null) } = {}) {
+function entryWith(entry, name, facts, lies) {
+  const out = { name, facts, updated: Date.now() };
+  if (Object.keys(lies).length) out.lies = lies;
+  return out;
+}
+
+/** Add facts to what a party knows about a creature, with made-up values for the false ones (lies: fact → value).
+ *  GM only (the store is a world setting). */
+export async function revealFacts(targetActor, facts = [], { party = partyKey(null), lies = null } = {}) {
   if (!canWriteIntel() || !targetActor) return [];
   const store = globalThis.foundry?.utils?.deepClone?.(readStore()) ?? structuredClone(readStore());
   const creature = creatureKey(targetActor);
   const entry = store[party]?.[creature] ?? { name: targetActor.name, facts: [] };
   const before = new Set(entry.facts ?? []);
   const added = [...new Set(facts.map(String).filter(Boolean))].filter(fact => !before.has(fact));
-  if (!added.length) return [];
+  if (!added.length && !lies) return [];
   store[party] ??= {};
-  store[party][creature] = { name: targetActor.name, facts: [...before, ...added], updated: Date.now() };
+  store[party][creature] = entryWith(entry, targetActor.name, [...before, ...added], { ...(entry.lies ?? {}), ...(lies ?? {}) });
   await globalThis.game.settings.set(MODULE_ID, STORE, store);
   return added;
+}
+
+/** The GM's editor: the party knows a fact, with a made-up value (lie) or the truth (lie null). A value equal to the
+ *  real one is the truth. */
+export async function setFact(targetActor, fact, { party = partyKey(null), lie = null } = {}) {
+  if (!canWriteIntel() || !targetActor || !INTEL_FACT_IDS.includes(fact)) return false;
+  const store = globalThis.foundry?.utils?.deepClone?.(readStore()) ?? structuredClone(readStore());
+  const creature = creatureKey(targetActor);
+  const entry = store[party]?.[creature] ?? { name: targetActor.name, facts: [] };
+  const facts = [...new Set([...(entry.facts ?? []), fact])];
+  const lies = { ...(entry.lies ?? {}) };
+  if (lie === null || lie === undefined || sameFact(fact, lie, factValue(targetActor, fact))) delete lies[fact];
+  else lies[fact] = lie;
+  store[party] ??= {};
+  store[party][creature] = entryWith(entry, targetActor.name, facts, lies);
+  await globalThis.game.settings.set(MODULE_ID, STORE, store);
+  return true;
 }
 
 export async function concealFacts(targetActor, facts = [], { party = partyKey(null) } = {}) {
@@ -127,6 +221,8 @@ export async function concealFacts(targetActor, facts = [], { party = partyKey(n
   // Hiding a whole category also hides the individual types learned from damage.
   const removed = (entry.facts ?? []).filter(fact => drop.has(fact) || drop.has(fact.split(":")[0]));
   entry.facts = (entry.facts ?? []).filter(fact => !removed.includes(fact));
+  for (const fact of drop) delete entry.lies?.[fact];
+  if (entry.lies && !Object.keys(entry.lies).length) delete entry.lies;
   await globalThis.game.settings.set(MODULE_ID, STORE, store);
   return removed;
 }
@@ -181,22 +277,32 @@ export function getTargetIntelPresentation(token, { viewerActor = null, user = g
   const stored = mode === REVEAL_MODES.HIDDEN && !gm ? [] : knownFacts(party, creatureKey(actor));
   const facts = new Set(everything ? INTEL_FACT_IDS : stored);
   const has = fact => everything || facts.has(fact);
+  // Players see a false fact's made-up value as they would the truth.
+  const lies = everything ? {} : Object.fromEntries(Object.entries(knownLies(party, creatureKey(actor))).filter(([fact]) => facts.has(fact)));
+  const told = (fact, real) => fact in lies ? lies[fact] : real;
 
-  const hp = hitPoints(actor);
+  // Health: exact once the party knows the Hit Points (a false total keeps the damage really taken). Until then the
+  // band's name and a bar split into the bands, each by its setting: Off, Contextual (once the party has learned
+  // something, true or false), On. The GM, allies and Always shown see it exact.
+  const real = hitPoints(actor);
+  const hp = "hp" in lies ? falseHitPoints(real, lies.hp) : real;
   const band = qualitativeHealth(hp);
-  // Health indication: Always hidden, Always approximate (the band, even once Hit Points is revealed), Reveal with
-  // intel (the band until Hit Points is revealed, then exact), Always visible. The GM, allies and Always shown see it
-  // exact. With the band held back, it shows only once the party has learned something about the creature.
-  const indication = healthIndication();
-  const exact = everything || indication === HEALTH_INDICATION.VISIBLE || (indication === HEALTH_INDICATION.INTEL && facts.has("hp"));
-  const studied = facts.size > 0 || setting("healthAfterKnowledge", false) !== true;
-  const showBand = !exact && studied && (indication === HEALTH_INDICATION.APPROXIMATE || indication === HEALTH_INDICATION.INTEL);
+  const studied = facts.size > 0;
+  const shows = kind => { const value = hpDisplay(kind); return value === HP_DISPLAY.ON || (value === HP_DISPLAY.CONTEXTUAL && studied); };
+  const exact = everything || facts.has("hp");
+  const bar = everything || shows("bar");
+  const word = !exact && shows("estimate");
   const health = exact
-    ? { visible: true, exact: true, value: hp.value, max: hp.max, temp: hp.temp, percent: healthPercent(hp), state: band.label, stateId: band.id }
-    : { visible: showBand, exact: false, state: band.label, stateId: band.id, percent: showBand ? band.bar : 0 };
+    ? { visible: true, exact: true, bar, value: hp.value, max: hp.max, temp: hp.temp, percent: healthPercent(hp), state: band.label, stateId: band.id }
+    : { visible: bar || word, exact: false, bar, word, segments: band.segments, state: word ? band.label : "", stateId: band.id, percent: bar ? band.bar : 0 };
   const allIwr = immunitiesWeaknessesResistances(actor);
   const iwr = iwrView(allIwr, new Set(stored), everything);
-  const iwrEntries = knownIwrEntries(allIwr, new Set(stored), everything);
+  const iwrEntries = knownIwrEntries(allIwr, new Set(stored), everything).filter(entry => !(entry.category in lies));
+  for (const key of IWR_KEYS.filter(key => key in lies)) {
+    const made = Array.isArray(lies[key]) ? lies[key] : [];
+    iwr[key] = { known: true, complete: true, entries: made.map(iwrText) };
+    iwrEntries.push(...made.map(entry => ({ category: key, type: entry.type, label: iwrText(entry), value: entry.value ?? null })));
+  }
   const iwrComplete = Object.fromEntries(IWR_KEYS.map(key => [key, everything || new Set(stored).has(key)]));
   // For the GM, count what the party has learned rather than what the GM can see.
   const partyView = gm && !ally ? (mode === REVEAL_MODES.SHOWN ? new Set(INTEL_FACT_IDS) : mode === REVEAL_MODES.HIDDEN ? new Set() : new Set(stored)) : null;
@@ -215,10 +321,10 @@ export function getTargetIntelPresentation(token, { viewerActor = null, user = g
     ally,
     name: canSeeName ? actor.name : globalThis.game?.i18n?.localize?.("ARCHUD.ActionHud.TargetPanel.UnknownName") ?? "Unknown Creature",
     img: actor.img,
-    level: has("level") ? actorLevel(actor) : null,
+    level: has("level") ? told("level", actorLevel(actor)) : null,
     health,
-    ac: has("ac") ? armorClass(actor) : null,
-    saves: SAVE_KEYS.map(key => ({ key, label: key[0].toUpperCase() + key.slice(1), value: has(key) ? saveModifier(actor, key) : null, known: has(key) })),
+    ac: has("ac") ? told("ac", armorClass(actor)) : null,
+    saves: SAVE_KEYS.map(key => ({ key, label: key[0].toUpperCase() + key.slice(1), value: has(key) ? told(key, saveModifier(actor, key)) : null, known: has(key) })),
     iwr,
     iwrEntries,
     iwrComplete,

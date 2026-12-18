@@ -12,6 +12,7 @@
  * defeats the reader.
  */
 import { number } from "./constants.mjs";
+import { actionSlug, changeBundle, changeFor } from "./custom-actions.mjs";
 
 /** The action names PF2e capitalizes in rules text, by the slug the HUD uses for them. */
 const KINDS = Object.freeze({
@@ -30,7 +31,10 @@ const KINDS = Object.freeze({
 const NOUN_ONLY = Object.freeze(["finisher"]);
 /** Kinds a token's movement on the map pays for. */
 export const MOVE_KINDS = Object.freeze(["stride", "step", "leap", "high-jump", "long-jump", "fly", "swim", "climb", "burrow", "crawl", "sneak", "tumble-through"]);
-const MANY = 9;
+export const MANY = 9;
+
+/** The turn's activity while it is still going: a spent one (every part used) is kept only to show what it used. */
+export const liveBundle = bundle => (bundle && !bundle.spent ? bundle : null);
 const NUMBERS = Object.freeze({ a: 1, an: 1, one: 1, once: 1, single: 1, two: 2, twice: 2, both: 2, three: 3, thrice: 3, four: 4, five: 5, six: 6 });
 const escapeRe = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const slugify = text => String(text ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -38,6 +42,44 @@ const slugify = text => String(text ?? "").toLowerCase().replace(/[^a-z0-9]+/g, 
 function kindMatcher(names = []) {
   const entries = [...Object.entries(KINDS), ...names.filter(name => /^[A-Z]/.test(name) && name.length > 4 && !KINDS[slugify(name)]).sort((a, b) => b.length - a.length).map(name => [slugify(name), escapeRe(name)])];
   return { entries, re: new RegExp(`\\b(?:${entries.map(([, source]) => `(${source})`).join("|")})\\b`, "g") };
+}
+
+/**
+ * "Make a melee Strike with the Titan's Breaker" (an exemplar's transcendence): the Strike is made with that ikon. The
+ * link is to the ikon's class feature; its label, or the name in the link when it has none.
+ */
+export function strikeIkon(html) {
+  const source = String(html ?? "");
+  // the class features the text links to, by the name shown (a link with no label shows the name it links by)
+  const names = [];
+  const text = source.replace(/@UUID\[Compendium\.pf2e\.classfeatures\.Item\.([^\]]+)\](?:\{([^}]+)\})?/g, (_, id, label) => {
+    const name = (label || (/[^A-Za-z0-9]/.test(id) ? id : "")).trim();
+    if (name) names.push(name);
+    return name;
+  });
+  // "Make a melee Strike with the Titan's Breaker", "Make two Strikes with the gleaming blade"
+  const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const name = names.find(entry => new RegExp(`Strikes? with (?:the |your )?${escape(entry)}`, "i").test(text));
+  if (!name) return null;
+  const slug = name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return slug ? { ikon: slug, ikonName: name } : null;
+}
+
+/** Whether a Strike is made with the ikon a part names: its weapon carries PF2e's ikon tag. */
+export const ikonFits = (action, ikon) => !ikon || (action?.tags ?? []).includes(`physical-ikon:${ikon}`);
+
+/** A creature none of whose weapons carries the ikon's tag (older data, or the ikon not chosen yet): any Strike the part
+ * allows will do. */
+function withIkons(actor, bundle) {
+  if (!bundle?.credits?.some(credit => credit.ikon)) return bundle;
+  // its weapons, and its Strikes' weapons (an unarmed ikon: the basic unarmed attack isn't one of its items)
+  const weapons = [...(actor?.items ?? []), ...(actor?.system?.actions ?? []).map(strike => strike?.item)].filter(item => item?.type === "weapon");
+  const has = ikon => weapons.some(item => [...(item.system?.traits?.otherTags ?? [])].includes(`physical-ikon:${ikon}`));
+  return { ...bundle, credits: bundle.credits.map(credit => {
+    if (!credit.ikon || has(credit.ikon)) return credit;
+    const { ikon, ikonName, ...rest } = credit;
+    return rest;
+  }) };
 }
 
 /** Description HTML as plain sentences; inline links keep their label. */
@@ -185,6 +227,7 @@ const sameSet = (a, b) => JSON.stringify(a.map(g => [g.kinds.join("|"), g.count]
  */
 export function readBundle(html, { names = [] } = {}) {
   const text = bundleText(html);
+  const ikon = strikeIkon(html);
   const matcher = kindMatcher(names);
   // The degrees of success describe outcomes; what they give depends on the roll, so they're left to the player.
   const body = text.split(/\b(?:Critical Success|Success|Failure|Critical Failure)\b\s/)[0];
@@ -216,6 +259,7 @@ export function readBundle(html, { names = [] } = {}) {
     for (const grant of grants) {
       const credit = { kinds: [...new Set(grant.kinds)], count: grant.count };
       if (grant.only) credit.only = grant.only;
+      if (ikon && credit.kinds.includes("strike")) Object.assign(credit, ikon);
       if (conditional?.cond && number(grant.end) > conditional.from && number(grant.end) <= conditional.to) credit.cond = { ...conditional.cond };
       credits.push(credit);
     }
@@ -250,7 +294,9 @@ export function readBundle(html, { names = [] } = {}) {
     }
   }
   const extra = text.match(/\bcounts? as (two|three|four) attacks\b/i);
-  const hold = /multiple attack penalty[^.]*?(?:doesn't|does not|don't) (?:increase|apply)[^.]*?until|don't apply the penalty until|each using your current multiple attack penalty|both (?:attacks|Strikes) (?:use|count)[^.]*?until after/i.test(text);
+  // "each using your current multiple attack penalty" (also "each against the same target and using …"), "you do not
+  // increase your penalty until you have made all your attacks"
+  const hold = /multiple attack penalty[^.]*?(?:doesn't|does not|don't|do not) (?:increase|apply)[^.]*?until|(?:doesn't|does not|don't|do not) increase your penalty until|don't apply the penalty until|each[^.]{0,40}? using your current multiple attack penalty|both (?:attacks|Strikes) (?:use|count)[^.]*?until after/i.test(text);
   return { credits, extraAttacks: extra ? NUMBERS[extra[1].toLowerCase()] - 1 : 0, hold };
 }
 
@@ -273,6 +319,12 @@ export const OVERRIDES = Object.freeze({
   // own.
   spellstrike: { credits: [C("spell"), C("strike")], fixedAttacks: 2, hold: true },
   "act-together": { credits: [] },
+  // the enemy's Strikes, "Strike a target other than you"
+  "only-you-and-i": { credits: [] },
+  // up to four Strikes, each after a hit, at the same penalty
+  "sever-four-dragonfly-wings": { credits: [C("strike"), C("strike", 3, HIT("If the previous Strike hit"))], hold: true },
+  // a ranged Strike against each enemy in the cone; the cone's size isn't a condition
+  "heaven-rains-an-ending": { credits: [{ ...C("strike", MANY), only: "ranged" }], hold: true },
   "halyard-strike": { credits: [C("stride", 2), C("strike")] },
   "starshot-arrow": { credits: [C("interact"), C("strike")] },
   "dashing-pounce": { credits: [C("leap"), C("strike", 2, REACH("If you end the Leap adjacent to an enemy"))] },
@@ -318,6 +370,7 @@ export function bundleOf(item, { overrides = OVERRIDES, names = [] } = {}) {
   const credits = read.credits.filter(credit => credit.count > 0).map((credit, index, all) => {
     const copy = { kinds: [...credit.kinds], count: credit.count };
     if (credit.only) copy.only = credit.only;
+    if (credit.ikon) Object.assign(copy, { ikon: credit.ikon, ikonName: credit.ikonName ?? "" });
     // "If the Strike hits": waits on a roll the activity itself holds, when there is one before it
     if (credit.cond) copy.cond = { ...credit.cond, prereq: all.slice(0, index).some(earlier => !earlier.cond && rolls(earlier)) };
     return copy;
@@ -375,6 +428,8 @@ const matches = (credit, kind, action = null, bundle = null, env = null) => cred
   // "a melee Strike" isn't a shot with the bow
   && !(kind === "strike" && credit.only === "melee" && action?.melee === false)
   && !(kind === "strike" && credit.only === "ranged" && action?.melee === true)
+  // "a Strike with the Titan's Breaker"
+  && !(kind === "strike" && credit.ikon && action && !ikonFits(action, credit.ikon))
   && creditState(credit, bundle, env) === "open";
 
 export function coveredBy(bundle, kind, action = null, env = null) {
@@ -389,16 +444,25 @@ export function takeCredit(bundle, kind, amount = 1, action = null, env = null) 
     if (!left || !matches(credit, kind, action, bundle, env)) return credit;
     const used = Math.min(left, credit.count >= MANY ? left : credit.count);
     left -= used;
-    return { ...credit, count: credit.count >= MANY ? credit.count : credit.count - used };
+    return { ...credit, count: credit.count >= MANY ? credit.count : credit.count - used, used: number(credit.used) + used };
   });
   return [{ ...bundle, credits }, amount - left];
+}
+
+/**
+ * Complete an activity: whatever it didn't use is given up, and the attacks it held back count now. Returns what the
+ * economy's attack count and activity become.
+ */
+export function completeActivity({ bundle = null, attacks = 0 } = {}) {
+  const open = liveBundle(bundle);
+  return { attacks: number(attacks) + (open ? bundleAttacks(open) : 0), bundle: null };
 }
 
 /** Nothing left that can still be used: every credit is gone, or waits on a roll that went the other way. */
 export const bundleSpent = (bundle, env = null) => !bundle?.credits?.some(credit => credit.count > 0 && creditState(credit, bundle, env) !== "dead");
 
 const NAMES = Object.freeze({ strike: ["Strike", "Strikes"], stride: ["Stride", "Strides"], step: ["Step", "Steps"], interact: ["Interact", "Interacts"], spell: ["spell", "spells"], move: ["token move", "token moves"] });
-function kindName(kind, plural) {
+export function kindName(kind, plural) {
   if (NAMES[kind]) return NAMES[kind][plural ? 1 : 0];
   const localized = globalThis.game?.pf2e?.actions?.get?.(kind)?.name;
   const name = localized ? globalThis.game?.i18n?.localize?.(localized) ?? localized : kind.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(" ").replace(" A ", " a ").replace(" An ", " an ");
@@ -430,15 +494,18 @@ export function storedBundle(bundle) {
   if (!bundle) return null;
   return {
     name: String(bundle.name ?? ""), itemId: String(bundle.itemId ?? ""),
-    credits: (bundle.credits ?? []).filter(credit => credit.count > 0).map(credit => ({
-      kinds: [...credit.kinds], count: number(credit.count), only: String(credit.only ?? ""),
+    // a part used up stays, with how many were used, so the activity's composer can show it ticked
+    credits: (bundle.credits ?? []).filter(credit => credit.count > 0 || number(credit.used) > 0).map(credit => ({
+      kinds: [...credit.kinds], count: number(credit.count), used: number(credit.used), only: String(credit.only ?? ""), ikon: String(credit.ikon ?? ""), ikonName: String(credit.ikonName ?? ""),
       cond: credit.cond ? { type: String(credit.cond.type), want: String(credit.cond.want ?? ""), attack: Boolean(credit.cond.attack), prereq: Boolean(credit.cond.prereq), own: Boolean(credit.cond.own), text: String(credit.cond.text ?? "") } : null
     })),
     hold: Boolean(bundle.hold), fixedAttacks: number(bundle.fixedAttacks), pending: number(bundle.pending), counted: number(bundle.counted), struck: Boolean(bundle.struck),
     // what the activity's own rolls came to, for "If the Strike hits": how many, and the last degree (−1 unseen)
     rolls: number(bundle.rolls), last: Number.isInteger(bundle.last) ? bundle.last : -1,
     // the activity's own check, when the HUD rolled it (−1 unseen)
-    own: Number.isInteger(bundle.own) ? bundle.own : -1
+    own: Number.isInteger(bundle.own) ? bundle.own : -1,
+    // every part used: kept to show the activity done until something else is paid for
+    spent: Boolean(bundle.spent)
   };
 }
 
@@ -449,7 +516,19 @@ export function storedBundle(bundle) {
 export const bundleAttacks = bundle => !bundle ? 0 : number(bundle.fixedAttacks) ? (bundle.struck ? Math.max(0, number(bundle.fixedAttacks) - number(bundle.counted)) : 0) : number(bundle.pending);
 
 /** What a bundle opens for this creature: the item's own, plus what its passive feats add (Monster Hunter on Hunt Prey). */
-export function openingBundle(actor, { item = null, slug = "", name = "", movement = false } = {}) {
+export function openingBundle(actor, options = {}) {
+  return withIkons(actor, readOpening(actor, options));
+}
+
+function readOpening(actor, { item = null, slug = "", name = "", movement = false, plain = false } = {}) {
+  // The GM's change to what this action includes (custom-actions.mjs) replaces what the rules text says. `plain` reads
+  // the action as PF2e has it, for the editor's Reset to PF2e.
+  const changed = plain ? null : changeBundle(changeFor(actor, item ? actionSlug(item) : slug));
+  if (changed) {
+    if (!changed.credits.length) return null;
+    // Attacks other than its Strikes ("counts as two attacks"): held at the same penalty, counted when it ends.
+    return { name: String(item?.name ?? name), itemId: String(item?.id ?? ""), ...changed, pending: 0, counted: 0, rolls: 0, last: -1, own: -1 };
+  }
   // A basic action that is itself movement (Sneak, Leap, Tumble Through, Fly…): moving the token is that action, not a
   // Stride on top of it. High Jump and Long Jump start with a Stride.
   if (!item && movement && MOVE_KINDS.includes(slug) && !["stride", "step"].includes(slug)) {
@@ -457,7 +536,7 @@ export function openingBundle(actor, { item = null, slug = "", name = "", moveme
   }
   const names = [...(actor?.itemTypes?.action ?? []), ...(actor?.itemTypes?.feat ?? [])].filter(entry => entry.id !== item?.id && entry.actionCost).map(entry => entry.name);
   const own = item ? bundleOf(item, { names }) : null;
-  const keep = ({ kinds, count, cond, only }) => ({ kinds: [...kinds], count, ...(only ? { only } : {}), ...(cond ? { cond: { ...cond } } : {}) });
+  const keep = ({ kinds, count, cond, only, ikon, ikonName }) => ({ kinds: [...kinds], count, ...(only ? { only } : {}), ...(ikon ? { ikon, ikonName: ikonName ?? "" } : {}), ...(cond ? { cond: { ...cond } } : {}) });
   const added = [...passiveCredits(actor, item ? slugOf(item) : slug), ...(!item && (movement || !BASIC[slug]?.some(credit => credit.kinds.includes("move"))) ? BASIC[slug] ?? [] : [])];
   if (!own && !added.length) return null;
   return { name: own?.name ?? name, itemId: own?.itemId ?? "", credits: [...(own?.credits ?? []).map(keep), ...added.map(keep)], hold: Boolean(own?.hold), fixedAttacks: number(own?.fixedAttacks), pending: 0, counted: 0, rolls: 0, last: -1, own: -1 };
@@ -471,7 +550,7 @@ export function openingBundle(actor, { item = null, slug = "", name = "", moveme
  *  - `opens` is the bundle this action itself starts (anything left of the old one rides along).
  */
 export function settleAction({ bundle = null, attacks = 0 } = {}, { action, selections = {}, cost, attack = false, opens = null, degree = "", env = null } = {}) {
-  let open = bundle ? { ...bundle, credits: bundle.credits.map(credit => ({ ...credit })) } : null;
+  let open = liveBundle(bundle) ? { ...bundle, credits: bundle.credits.map(credit => ({ ...credit })) } : null;
   let count = number(attacks);
   let charged = { ...cost };
   let covered = "";
@@ -499,6 +578,7 @@ export function settleAction({ bundle = null, attacks = 0 } = {}, { action, sele
     const rest = open?.credits?.filter(credit => credit.count > 0) ?? [];
     open = { ...opens, credits: [...opens.credits.map(credit => ({ ...credit })), ...rest], pending: number(open?.pending), counted: number(open?.counted), struck: Boolean(open?.struck), rolls: number(open?.rolls), last: Number.isInteger(open?.last) ? open.last : -1, own: opens.own, hold: Boolean(opens.hold || open?.hold), fixedAttacks: number(opens.fixedAttacks) || number(open?.fixedAttacks), name: open?.name && rest.length ? open.name : opens.name };
   }
-  if (open && bundleSpent(open, env)) { count += bundleAttacks(open); open = null; }
+  // Every part used: the activity is done, kept (spent) so its composer can show it until it's completed.
+  if (open && bundleSpent(open, env)) { count += bundleAttacks(open); open = { ...open, spent: true }; }
   return { cost: charged, attacks: count, bundle: open, covered };
 }

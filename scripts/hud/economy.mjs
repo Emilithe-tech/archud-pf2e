@@ -80,19 +80,34 @@ export function movementActionCost(distance, speed = 25) {
 }
 
 /**
- * The token's recorded path for this turn. The economy remembers how long the
- * history was when the turn began, so this works whether or not Foundry clears
- * movement history at the start of each turn.
+ * The token's recorded path for this turn. The economy remembers the last movement recorded when the turn began (`from`):
+ * the path starts where that movement ended. Foundry 14 clears every token's history at the start of each turn, before
+ * or after the economy is set up; with that movement gone, the whole history is this turn's. An economy kept from before
+ * (`from` undefined) has only how long the history was.
  */
-export function turnMovementHistory(token, start = 0) {
+export function turnMovementHistory(token, start = 0, from = undefined) {
   const history = Array.from(token?.movementHistory ?? token?._source?._movementHistory ?? []);
+  if (typeof from === "string") {
+    const at = from ? history.findLastIndex(waypoint => waypoint?.movementId === from) : -1;
+    return at >= 0 ? history.slice(at) : history;
+  }
   const offset = whole(start);
   return history.length >= offset ? history.slice(offset) : history;
 }
 
-export function movementSpent(actor, combat = globalThis.game?.combat, start = storedEconomy(combatantForActor(actor, combat)).movementStart) {
+/** The movement the token's history ends with: where the next turn's path starts. */
+export const lastMovementId = token => String(Array.from(token?.movementHistory ?? []).at(-1)?.movementId ?? "");
+const movementFromOf = stored => (typeof stored?.movementFrom === "string" ? stored.movementFrom : undefined);
+
+/**
+ * How moving spends Strides (the GM's Movement cost): "speed", moves add up and another action is taken once they pass
+ * the creature's Speed; "move", each time the token moves is a Stride of its own (a move longer than its Speed, more).
+ */
+export const movementMode = () => (setting("movementCost", "speed") === "move" ? "move" : "speed");
+
+export function movementSpent(actor, combat = globalThis.game?.combat, stored = storedEconomy(combatantForActor(actor, combat))) {
   const token = combatantForActor(actor, combat)?.token;
-  const history = turnMovementHistory(token, start);
+  const history = turnMovementHistory(token, stored?.movementStart, movementFromOf(stored));
   try {
     return movementDistanceForHistory(token, history);
   } catch (error) {
@@ -117,9 +132,10 @@ export function getCombatEconomy(actor, combat = globalThis.game?.combat) {
   const live = turnLimits(combatant, actor, stored);
   const limits = { actions: whole(stored.maxActions ?? live.actions), reactions: whole(stored.maxReactions ?? live.reactions) };
   const speed = landSpeed(actor);
-  const movementUsed = setting("trackMovement", true) ? movementSpent(actor, combat) : 0;
+  const movementUsed = setting("trackMovement", true) ? movementSpent(actor, combat, stored) : 0;
   const remainder = movementUsed % speed;
-  const movement = movementUsed === 0 ? speed : remainder === 0 ? 0 : speed - remainder;
+  // Each move its own Stride: the next one goes the whole Speed.
+  const movement = movementMode() === "move" || movementUsed === 0 ? speed : remainder === 0 ? 0 : speed - remainder;
   const active = isActiveCombatant(combatant, combat);
   return {
     combatant,
@@ -134,6 +150,7 @@ export function getCombatEconomy(actor, combat = globalThis.game?.combat) {
     movementActions: movementActionCost(movementUsed, speed),
     limits,
     movementStart: whole(stored.movementStart),
+    movementFrom: movementFromOf(stored),
     notes: stored.notes ?? live.notes,
     // actions an activity used this turn already paid for (bundles.mjs); a command opens none
     bundle: isOrderBundle(actor, stored.bundle) ? null : stored.bundle ?? null,
@@ -159,6 +176,7 @@ export function economySnapshot(economy, combat = globalThis.game?.combat) {
     maxActions: whole(economy.limits?.actions ?? economy.maxActions),
     maxReactions: whole(economy.limits?.reactions ?? economy.maxReactions),
     movementStart: whole(economy.movementStart),
+    ...(typeof economy.movementFrom === "string" ? { movementFrom: economy.movementFrom } : {}),
     notes: Array.isArray(economy.notes) ? [...economy.notes] : [],
     bundle: storedBundle(economy.bundle),
     commanded: Boolean(economy.commanded)
@@ -170,7 +188,8 @@ export async function resetCombatEconomy(combatant, combat = combatant?.combat ?
   if (combatant.isSeat) return resetSeat(combatant, combat);
   const limits = actionLimits(combatant.actor);
   const movementStart = Array.from(combatant.token?.movementHistory ?? []).length;
-  const economy = { key: economyCycleKey(combat), actions: limits.actions, reactions: limits.reactions, attacks: 0, maxActions: limits.actions, maxReactions: limits.reactions, movementStart, notes: limits.notes, bundle: null };
+  const movementFrom = lastMovementId(combatant.token);
+  const economy = { key: economyCycleKey(combat), actions: limits.actions, reactions: limits.reactions, attacks: 0, maxActions: limits.actions, maxReactions: limits.reactions, movementStart, movementFrom, notes: limits.notes, bundle: null };
   // A new turn: the old turn's history goes, and anything still readied is lost.
   await combatant.update({ [`flags.${MODULE_ID}.${FLAG}`]: economy, [`flags.${MODULE_ID}.undoHistory`]: [], [`flags.${MODULE_ID}.held`]: [] });
   return economy;

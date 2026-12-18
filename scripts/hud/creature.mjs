@@ -10,11 +10,12 @@
  * PF2e's own data (system.frequency).
  */
 import { MODULE_ID, SAVE_KEYS, number } from "./constants.mjs";
+import { liveBundle } from "./bundles.mjs";
 import { mapIndex } from "./economy.mjs";
 import {
   activeConditions, actorLevel, armorClass, hitPoints, immunitiesWeaknessesResistances, perceptionModifier, saveModifier, strikesOf
 } from "./pf2e.mjs";
-import { creatureKey, knownFacts, partyKey, revealMode } from "./target-intel.mjs";
+import { creatureKey, factText, falseHitPoints, knownFacts, knownLies, partyKey, revealMode } from "./target-intel.mjs";
 
 const L = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 const F = (key, data) => globalThis.game?.i18n?.format?.(key, data) ?? key;
@@ -383,6 +384,14 @@ function intelView(actor) {
   const has = fact => shown || known.has(fact) || (["weaknesses", "resistances", "immunities"].includes(fact) && [...known].some(entry => entry.startsWith(`${fact}:`)));
   const iwr = immunitiesWeaknessesResistances(actor);
   const hp = hitPoints(actor);
+  // What the party was told for a false fact, shown beside the real value. Always shown has no false facts.
+  const lies = shown ? {} : knownLies(partyKey(null), creatureKey(actor));
+  const told = fact => {
+    if (!known.has(fact) || !(fact in lies)) return "";
+    if (fact !== "hp") return factText(fact, lies[fact]);
+    const fake = falseHitPoints(hp, lies.hp);
+    return `${fake.value}/${fake.max}`;
+  };
   const value = fact => {
     if (fact === "ac") return { text: String(armorClass(actor) ?? "—") };
     if (SAVE_KEYS.includes(fact)) { const mod = saveModifier(actor, fact); return { text: mod === null ? "—" : signed(mod) }; }
@@ -390,7 +399,7 @@ function intelView(actor) {
     const entries = iwr[fact] ?? [];
     return entries.length ? { tags: entries.map(entry => title(entry.label)) } : { text: L(C("None")), word: true };
   };
-  const row = fact => ({ fact, label: L(C(`Fact.${fact}`)), known: has(fact), ...value(fact) });
+  const row = fact => ({ fact, label: L(C(`Fact.${fact}`)), known: has(fact), lie: told(fact), ...value(fact) });
   const groups = Object.entries(FACT_ROWS).map(([key, facts]) => {
     const rows = facts.map(row);
     return { key, label: L(C(`Group.${key}`)), rows, count: `${rows.filter(entry => entry.known).length}/${rows.length}`, all: rows.every(entry => entry.known) };
@@ -403,7 +412,7 @@ function intelView(actor) {
     ...list(ids.skills).map(slug => ({ label: skillLabel(slug), dc: ids.standard?.dc })),
     ...list(ids.lore).map((entry, index) => ({ label: index === 0 ? L(C("Lore")) : L(C("SpecificLore")), dc: entry.dc }))
   ].filter(entry => Number.isFinite(Number(entry.dc))) : [];
-  return { level: actorLevel(actor), levelKnown: has("level"), count: `${count}/${total}`, groups, recall, editable: Boolean(globalThis.game?.user?.isGM), mode, shown };
+  return { level: actorLevel(actor), levelKnown: has("level"), levelLie: told("level"), count: `${count}/${total}`, groups, recall, editable: Boolean(globalThis.game?.user?.isGM), mode, shown };
 }
 
 function statsView(actor) {
@@ -474,7 +483,7 @@ function headerOf(actor) {
  */
 export function endTurnButton(hud, go) {
   if (!hud.turn?.canEnd || !hud.economy || hud.economy.actions.left !== 0) return null;
-  if (go ? !go.disabled : Boolean(hud.rawEconomy?.bundle)) return null;
+  if (go ? !go.disabled : Boolean(liveBundle(hud.rawEconomy?.bundle))) return null;
   return { end: true, verb: L(C("NoActions")), name: L("ARCHUD.ActionHud.Turn.End"), icon: "fa-solid fa-flag-checkered", disabled: false, tip: L("ARCHUD.ActionHud.Turn.End") };
 }
 

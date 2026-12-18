@@ -18,6 +18,7 @@ import { getTargetIntelPresentation, healthPercent, qualitativeHealth } from "./
 import { getHudUndoHistory } from "./undo.mjs";
 import { creatureCount, isCreature, rechargeLeft } from "./creature.mjs";
 import { actionKind, bundleParts, coveredBy } from "./bundles.mjs";
+import { runningActivity, slotFits } from "./activity.mjs";
 import { turnOrder } from "./party.mjs";
 import { dyingContext } from "./dying.mjs";
 
@@ -351,6 +352,18 @@ export function cardsContext(actor, actions, state, preferences, economy) {
   });
   // What you can do right now comes first. Favorites keep the order you pinned them in; spells stay grouped by rank.
   if (!["favorites", "spells"].includes(tab)) views = [...views.filter(view => !view.disabled), ...views.filter(view => view.disabled)];
+  const picking = state.picking ?? null;
+  if (picking) {
+    // An activity's Add action: what fits its part can be picked, first; the rest waits greyed.
+    const slot = { kinds: picking.kinds ?? [], only: picking.only ?? "", ikon: picking.ikon ?? "" };
+    const fits = view => slotFits(slot, listed.find(action => action.id === view.id));
+    const why = F("ARCHUD.ActionHud.Activity.NotPart", { name: picking.name ?? "" });
+    views = [...views.filter(fits), ...views.filter(view => !fits(view)).map(view => ({ ...view, disabled: true, reason: why }))];
+  } else {
+    // The turn's running activity: its cards come first, on every tab.
+    const running = runningActivity(actor, economy?.bundle, { picks: state.actPicks?.[economy?.bundle?.itemId] ?? {}, actions, cardOf: action => cardView(actor, action, 0, economy), env: bundleEnv(actor) });
+    if (running) views = [...running.cards, ...views];
+  }
   const page = pageOf(views, state);
   page.cards = page.cards.map((view, index) => ({ ...view, hotkey: index < HOTKEY_CARDS ? (index + 1) % 10 : "" }));
   return page;
@@ -368,13 +381,9 @@ export function turnContext(actor) {
   // A companion acts in its master's turn; only the master ends it. Where End Turn is, it has Command or Back.
   const companion = combatant?.isSeat ? companionTurn(actor, { combat }) : null;
   const label = companion && yours ? companion.whose : `ARCHUD.ActionHud.Turn.${state}`;
-  return { state, inCombat, label, tooltip: "", canEnd: yours && control && !companion, canUndo: false, yours, companion, bundle: yours && control ? bundleContext(actor, getCombatEconomy(actor, combat)) : null };
+  return { state, inCombat, label, tooltip: "", canEnd: yours && control && !companion, canUndo: false, yours, companion };
 }
 
-/**
- * The turn bar's middle while an activity is in progress: a note of what it still gives and on what condition. Nothing
- * to press: the HUD charges nothing for those actions and drops the note by itself.
- */
 const B = key => `ARCHUD.ActionHud.Bundle.${key}`;
 /** What an activity holds, each piece with its condition in a few words ("if an enemy is in reach"). */
 export function bundlePartViews(bundle, env) {
@@ -386,17 +395,6 @@ export function bundlePartViews(bundle, env) {
     return text.length > 44 ? `${text.slice(0, 43).trimEnd()}…` : text;
   };
   return bundleParts(bundle, env).map(part => ({ text: part.text, cond: short(part.cond), locked: part.locked, full: part.cond?.text ?? "" }));
-}
-
-function bundleContext(actor, economy) {
-  const bundle = economy?.bundle;
-  if (!bundle) return null;
-  const parts = bundlePartViews(bundle, bundleEnv(actor));
-  if (!parts.length) return null;
-  // (the tooltip is HTML: names and rules text go in escaped)
-  const esc = text => String(text ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
-  const lines = [esc(F(B("Tip"), { name: bundle.name })), ...parts.filter(part => part.full).map(part => esc(`${part.text}: ${part.full}.`))];
-  return { name: bundle.name, parts, tip: lines.join("<br>") };
 }
 
 /** The Stride ruler: one box per square (5 ft), two per box past 18, filled while still to spend. */
@@ -476,9 +474,12 @@ export function timingContext(state, actions = []) {
 export function targetContext(actor, presentation, token) {
   if (!presentation?.selected) return { selected: false };
   const health = presentation.health ?? {};
+  // An estimate's bar is split into the health bands and filled by whole bands; the bar can be off on its own.
+  const segments = health.segments?.total ?? 0;
   const rows = health.visible ? [health.exact
-    ? { key: "health", label: "ARCHUD.ActionHud.Pools.health", layer: true, exact: true, value: health.value, max: health.max, fill: percent(health.value, health.max), extra: whole(health.temp), extraKind: "temp", extraPercent: percent(whole(health.temp), health.max), color: "var(--ah-c-health)" }
-    : { key: "health", label: "ARCHUD.ActionHud.Pools.health", layer: true, exact: false, state: health.state, fill: health.percent, color: "var(--ah-c-health)" }] : [];
+    ? { key: "health", label: "ARCHUD.ActionHud.Pools.health", layer: true, exact: true, nobar: health.bar === false, value: health.value, max: health.max, fill: percent(health.value, health.max), extra: whole(health.temp), extraKind: "temp", extraPercent: percent(whole(health.temp), health.max), color: "var(--ah-c-health)" }
+    : { key: "health", label: "ARCHUD.ActionHud.Pools.health", layer: true, exact: false, nobar: health.bar === false, segs: segments, state: health.state,
+      fill: segments ? Math.round(100 * (health.segments.filled ?? 0) / segments) : health.percent, color: "var(--ah-c-health)" }] : [];
   const unknown = L(P("Unknown"));
   const stats = [
     { key: "ac", label: L(P("Saves.ac")), value: presentation.ac ?? unknown, known: presentation.ac !== null && presentation.ac !== undefined },

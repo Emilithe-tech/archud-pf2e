@@ -16,7 +16,10 @@
   <div class="ah-inner {{#if allCards}}al-cardsview{{/if}}">
     <div class="ah-turn">
       {{!-- Search and filters as one group on the left, the turn in the middle, End Turn on the right; the page arrows sit beside the cards. --}}
-      {{#if allCards}}
+      {{#if picking}}
+      {{!-- Picking an activity's action: back to the activity, with what was there --}}
+      <button type="button" class="ah-btn pt-actback" data-action="actBack"><i class="fa-solid fa-chevron-left"></i>{{picking.name}}</button>
+      {{else if allCards}}
       {{!-- A character's All tab as cards: one search across everything, and a button per kind to jump to it. --}}
       <span class="pt-browse al-browse">
         <label class="cr-search al-sfield"><i class="fa-solid fa-magnifying-glass"></i><input type="text" data-al-search value="{{allCards.query}}" placeholder="{{allCards.searchLabel}}" aria-label="{{allCards.searchLabel}}" autocomplete="off" spellcheck="false"></label>
@@ -39,7 +42,7 @@
       </span>
       {{/if}}
       <span class="ah-sp"></span>
-      <span class="pt-turnmid">{{#if hero.dying}}<span class="pt-dynote"><i class="fa-solid fa-heart-crack"></i>{{hero.dying.note}}</span>{{/if}}{{#if turn.bundle}}<span class="pt-bundle" role="note" data-tooltip="{{turn.bundle.tip}}" data-tooltip-direction="UP"><b>{{turn.bundle.name}}</b>{{#each turn.bundle.parts}}<em class="{{#if locked}}off{{/if}}">{{text}}{{#if cond}}<small>{{cond}}</small>{{/if}}</em>{{/each}}</span>{{/if}}{{#unless turnTab}}<span class="ah-statchip {{turn.state}}" {{#if turn.tooltip}}data-tooltip="{{turn.tooltip}}" data-tooltip-direction="UP"{{/if}}><i class="fa-solid {{#if turn.yours}}fa-play{{else}}fa-hourglass-half{{/if}}"></i>{{localize turn.label}}</span>{{/unless}}</span>
+      <span class="pt-turnmid">{{#if hero.dying}}<span class="pt-dynote"><i class="fa-solid fa-heart-crack"></i>{{hero.dying.note}}</span>{{/if}}{{#unless turnTab}}<span class="ah-statchip {{turn.state}}" {{#if turn.tooltip}}data-tooltip="{{turn.tooltip}}" data-tooltip-direction="UP"{{/if}}><i class="fa-solid {{#if turn.yours}}fa-play{{else}}fa-hourglass-half{{/if}}"></i>{{localize turn.label}}</span>{{/unless}}</span>
       <span class="ah-sp"></span>
       {{#if requestedSave}}<button type="button" class="ah-btn warn" data-action="rollSave" data-save="{{requestedSave.key}}"><i class="fa-solid fa-shield-heart"></i>{{requestedSave.label}}</button>{{/if}}
       {{#if turn.canEnd}}<button type="button" class="ah-btn primary" data-action="endTurn"><i class="fa-solid fa-flag-checkered"></i>{{localize "ARCHUD.ActionHud.Turn.End"}}</button>

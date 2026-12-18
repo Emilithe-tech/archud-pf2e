@@ -1,8 +1,12 @@
-<button type="button" class="ah-card k-{{card.kind}} {{#if card.check}}r{{card.rank}}{{/if}} {{#if card.art}}art{{/if}} {{#if card.disabled}}disabled{{/if}} {{#if card.notLoaded}}px-empty{{/if}} {{#if card.genericIcon}}px-genicon{{/if}}" data-action="useCard" data-card-id="{{card.id}}" {{#if card.saved}}data-saved="1"{{/if}} {{#if card.reason}}data-tooltip="{{card.reason}}" data-tooltip-direction="UP"{{/if}} {{#if card.art}}style="--art: url('{{card.artUrl}}')"{{else if card.dc}}style="--dc: {{card.dc}}"{{/if}} {{#if card.check}}data-check="{{card.check}}"{{/if}}>
+<button type="button" class="ah-card k-{{card.kind}} {{#if card.check}}r{{card.rank}}{{/if}} {{#if card.art}}art{{/if}} {{#if card.disabled}}disabled{{/if}} {{#if card.used}}used{{/if}} {{#if card.add}}act-add{{/if}} {{#if card.artIcon}}act-icon{{/if}} {{#if card.notLoaded}}px-empty{{/if}} {{#if card.genericIcon}}px-genicon{{/if}}" data-action="useCard" data-card-id="{{card.id}}" {{#if card.saved}}data-saved="1"{{/if}} {{#if card.reason}}data-tooltip="{{card.reason}}" data-tooltip-direction="UP"{{/if}} {{#if card.artUrl}}style="--art: url('{{card.artUrl}}')"{{else if card.dc}}style="--dc: {{card.dc}}"{{/if}} {{#if card.check}}data-check="{{card.check}}"{{/if}}>
   <span class="ah-band"><span>{{localize card.kindLabel}}</span><b>{{card.hotkey}}</b></span>
-  {{#if card.art}}
-  <span class="ah-cfig"><img class="ah-cart" src="{{card.img}}" alt=""><span class="ah-cbonus"><b>{{card.bonus}}</b><em>{{card.mapStep}}</em></span></span>
-  <span class="ah-cfoot"><strong>{{card.name}}</strong>{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=card.cost size=9}}{{#if card.notLoaded}}<span class="ah-cwarn px3-add"><i class="fa-solid fa-circle-exclamation"></i>{{card.notLoaded}}</span>{{/if}}</span>
+  {{#if card.add}}
+  {{!-- An activity's Add action: the card asks for the action it takes --}}
+  <span class="ah-cfig"><span class="ah-cadd"><i class="fa-solid fa-plus"></i></span></span>
+  <span class="ah-cfoot"><strong>{{card.name}}</strong>{{#if card.limit}}<small class="ah-climit">{{card.limit}}</small>{{/if}}</span>
+  {{else if card.art}}
+  <span class="ah-cfig">{{#if card.artIcon}}<i class="ah-cicon {{card.artIcon}}"></i>{{else}}<img class="ah-cart" src="{{card.img}}" alt="">{{/if}}<span class="ah-cbonus"><b>{{card.bonus}}</b><em>{{card.mapStep}}</em></span></span>
+  <span class="ah-cfoot"><strong>{{card.name}}</strong>{{#if card.used}}<i class="ah-cused fa-solid fa-check"></i>{{else}}{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=card.cost size=9}}{{/if}}{{#if card.notLoaded}}<span class="ah-cwarn px3-add"><i class="fa-solid fa-circle-exclamation"></i>{{card.notLoaded}}</span>{{/if}}</span>
   {{else}}
   <span class="ah-bd">
     {{#if card.img}}<img src="{{card.img}}" alt="">{{else}}<i class="{{card.icon}}"></i>{{/if}}

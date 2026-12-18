@@ -5,7 +5,7 @@
  * button is gone; the window's sections are built from the rows here.
  */
 import { PERFORMANCE_STATS, PLAYER_LISTS } from "./player-list.mjs";
-import { DEFAULT_RECALL_ORDER, HEALTH_INDICATION_LABELS, MODULE_ID, REVEAL_MODES, REVEAL_MODE_LABELS, setting } from "./constants.mjs";
+import { DEFAULT_RECALL_ORDER, HP_DISPLAY_LABELS, MODULE_ID, MOVEMENT_COST_LABELS, RECALL_FALSE_LABELS, REVEAL_MODES, REVEAL_MODE_LABELS, setting } from "./constants.mjs";
 import { HEIGHT_PRESETS, SCALE_PRESETS, heightPct, heightPx, heightText, parseHeight, parseScale, scaleOf } from "./sizes.mjs";
 
 export const TOOL = "archud";
@@ -137,14 +137,18 @@ export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo =
       toggle("autoRollStrikeDamage"), toggle("autoPlaceAbilityArea"), toggle("autoRollAbilityDamage")
     ]
   };
-  // Rows a reveal mode doesn't use: Recall Knowledge's two show only with it; a whisper for another mode is dimmed and
-  // says which it's for; Health indication hides with Always shown (players see everything).
+  // Rows a reveal mode doesn't use: Recall Knowledge's show only with it; a whisper for another mode is dimmed and says
+  // which it's for; the two HP rows hide with Always shown (players see everything).
   if (gm) {
     const only = want => mode === want ? null : format("OnlyWith", { mode: REVEAL_MODE_LABELS[want] });
-    const health = String(setting("healthIndication", "intel"));
+    const choices = (labels, key, fallback) => {
+      const value = String(setting(key, fallback));
+      return { options: Object.entries(labels).map(([option, label]) => ({ value: option, label: L(label), on: option === value })) };
+    };
     Object.assign(out, {
       auto: [
-        { ...toggle("countOutsideRolls"), ...head("actions", "fa-diamond") }, toggle("trackMovement"), toggle("trackBundles"),
+        { ...toggle("countOutsideRolls"), ...head("actions", "fa-diamond") }, toggle("trackMovement"),
+        { ...row("movementCost", "select", choices(MOVEMENT_COST_LABELS, "movementCost", "speed")), off: setting("trackMovement", true) ? null : S("NeedsTracking") }, toggle("trackBundles"),
         { ...toggle("autoApplyDamage"), ...head("damage", "fa-burst") },
         { ...toggle("autoDying"), ...head("dying", "fa-heart-crack") },
         { ...toggle("announceReveals"), ...head("reveals", "fa-comment-dots"), off: only(REVEAL_MODES.RECALL) },
@@ -156,13 +160,11 @@ export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo =
         ...(mode === REVEAL_MODES.RECALL ? [
           // Its own window
           row("recallOrder", "button", { button: S("ChangeOrder"), action: "orderOpen" }),
-          row("recallCriticalFacts", "number", { min: 1, max: 5, value: Number(setting("recallCriticalFacts", 2)) || 2 })
+          row("recallCriticalFacts", "number", { min: 1, max: 5, value: Number(setting("recallCriticalFacts", 2)) || 2 }),
+          row("recallFalse", "select", choices(RECALL_FALSE_LABELS, "recallFalse", "off")),
+          toggle("recallAsk")
         ] : []),
-        ...(mode === REVEAL_MODES.SHOWN ? [] : [row("healthIndication", "select", {
-          options: Object.entries(HEALTH_INDICATION_LABELS).map(([value, label]) => ({ value, label: L(label), on: value === health }))
-        })]),
-        // only the two choices that show a band have one to hold back
-        ...(mode !== REVEAL_MODES.SHOWN && ["approximate", "intel"].includes(health) ? [toggle("healthAfterKnowledge")] : []),
+        ...(mode === REVEAL_MODES.SHOWN ? [] : [row("hpEstimate", "select", choices(HP_DISPLAY_LABELS, "hpEstimate", "on")), row("hpBar", "select", choices(HP_DISPLAY_LABELS, "hpBar", "on"))]),
         toggle("recallSuggest"),
         toggle("gmIntelOnClick")
       ]

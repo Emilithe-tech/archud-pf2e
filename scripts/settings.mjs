@@ -1,4 +1,4 @@
-import { DEFAULT_HEALTH_BANDS, DEFAULT_RECALL_ORDER, HEALTH_INDICATION_LABELS, MODULE_ID, REVEAL_MODES, REVEAL_MODE_LABELS } from "./hud/constants.mjs";
+import { DEFAULT_HEALTH_BANDS, DEFAULT_RECALL_ORDER, HEALTH_INDICATION_LABELS, HP_DISPLAY_LABELS, MODULE_ID, RECALL_FALSE_LABELS, REVEAL_MODES, REVEAL_MODE_LABELS } from "./hud/constants.mjs";
 
 export function registerSettings() {
   const register = (key, data) => game.settings.register(MODULE_ID, key, data);
@@ -42,16 +42,45 @@ export function registerSettings() {
   register("healthIndication", {
     name: "Health indication",
     hint: "What players see of a creature's health. Always hidden: nothing. Always approximate: a band (Unharmed, Injured, Near Death…), even once Hit Points is revealed. Reveal with intel: the band until Hit Points is revealed, then the exact HP. Always visible: the exact HP.",
-    scope: "world", config: true, restricted: true, type: String,
+    scope: "world", config: false, restricted: true, type: String,
     choices: Object.fromEntries(Object.entries(HEALTH_INDICATION_LABELS).map(([value, label]) => [value, label])),
     default: bandWas ? "intel" : "hidden",
     onChange: refreshHud
   });
-  register("healthAfterKnowledge", {
-    name: "Hide health until a knowledge check passes",
-    hint: "With Always approximate or Reveal with intel, players see no health band for a creature until the party has learned something about it.",
-    scope: "world", config: true, restricted: true, type: Boolean, default: false,
-    onChange: refreshHud
+  register("healthAfterKnowledge", { scope: "world", config: false, restricted: true, type: Boolean, default: false, onChange: refreshHud });
+  // Health indication and its switch, kept so the two HP settings can start where they were: Always hidden is Off,
+  // holding the band back until a knowledge check is Contextual, anything else On.
+  const oldHealth = (() => { try { return game.settings.get(MODULE_ID, "healthIndication"); } catch { return "intel"; } })();
+  const afterCheck = (() => { try { return game.settings.get(MODULE_ID, "healthAfterKnowledge") === true; } catch { return false; } })();
+  const hpWas = oldHealth === "hidden" ? "off" : afterCheck ? "contextual" : "on";
+  const hpChoices = Object.fromEntries(Object.entries(HP_DISPLAY_LABELS));
+  register("hpEstimate", {
+    name: "Display target HP estimates",
+    hint: "The health band's name (Unharmed, Injured, Near Death…) on a creature whose Hit Points the party doesn't know. Contextual: once the party has learned something about it.",
+    scope: "world", config: true, restricted: true, type: String, choices: hpChoices, default: hpWas, onChange: refreshHud
+  });
+  register("hpBar", {
+    name: "Display target HP bar",
+    hint: "The HP bar on a creature. Until the party knows its Hit Points the bar is split into the health bands. Contextual: once the party has learned something about it.",
+    scope: "world", config: true, restricted: true, type: String, choices: hpChoices, default: hpWas, onChange: refreshHud
+  });
+  register("recallFalse", {
+    name: "False information on a critical failure",
+    hint: "Off: a critically failed Recall Knowledge check goes to the GM in chat and in Questions, to make up a value, write one or tell nothing. Auto: it reveals the next fact with a made-up value, whispered as a success would be. The GM sees which facts are false.",
+    scope: "world", config: true, restricted: true, type: String, choices: Object.fromEntries(Object.entries(RECALL_FALSE_LABELS)), default: "off", onChange: refreshHud
+  });
+  // The GM's changes to what actions cost and include (custom-actions.mjs), set from a composer's pen or the settings
+  // window's Actions page.
+  register("actionChanges", { scope: "world", config: false, restricted: true, type: Object, default: {}, onChange: refreshHud });
+  register("recallAsk", {
+    name: "Players choose what they learn",
+    hint: "After a Recall Knowledge check the player picks the fact they want to know, whatever the result. A critical failure on it goes to the GM to answer with false information, unless False information on a critical failure is Auto.",
+    scope: "world", config: true, restricted: true, type: Boolean, default: false, onChange: refreshHud
+  });
+  register("movementCost", {
+    name: "Movement cost",
+    hint: "Max movement: a creature can move up to its Speed, in as many moves as it likes, before another action is taken. 1 action = 1 movement: each time the token moves is a Stride of its own.",
+    scope: "world", config: true, restricted: true, type: String, choices: { speed: "Max movement", move: "1 action = 1 movement" }, default: "speed", onChange: refreshHud
   });
   register("trackMovement", {
     name: "Moving a token spends Strides",

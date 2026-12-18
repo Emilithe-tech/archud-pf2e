@@ -38,6 +38,23 @@
     </div>
     {{/if}}
       <div class="ah-ascr">
+        {{#if composer.custom}}{{#with composer.custom}}
+        {{!-- The GM's change to an action: what it costs, attacks, who for, then what it includes --}}
+        <div class="pt-cx">
+          <div class="pt-cxtop">
+            <span><span class="ah-gxcap">{{labels.costs}}</span><select class="pt-ilsel" data-cx="cost" aria-label="{{labels.costs}}">{{#each costs}}<option value="{{value}}" {{#if on}}selected{{/if}}>{{label}}</option>{{/each}}</select></span>
+            <span><span class="ah-gxcap">{{labels.attacks}}</span><span class="pt-ilnum"><button type="button" data-action="cxStep" data-field="attacks" data-step="-1">−</button><input class="pt-ilin" type="text" inputmode="numeric" data-cx-num="attacks" value="{{attacks}}" aria-label="{{labels.attacks}}"><button type="button" data-action="cxStep" data-field="attacks" data-step="1">+</button></span></span>
+            <span><span class="ah-gxcap">{{labels.whom}}</span><select class="pt-ilsel" data-cx="for" aria-label="{{labels.whom}}">{{#each whom}}<option value="{{value}}" {{#if on}}selected{{/if}}>{{label}}</option>{{/each}}</select></span>
+          </div>
+          <div class="pt-cxinc"><span class="ah-gxcap">{{labels.includes}}</span>
+            <div class="pt-cxrows">
+              {{#each includes}}<div class="pt-ilr"><select class="pt-ilsel" data-cx-kind="{{index}}" aria-label="{{../labels.includes}}">{{#each kinds}}<option value="{{value}}" {{#if on}}selected{{/if}}>{{label}}</option>{{/each}}</select><span class="pt-ilnum"><button type="button" data-action="cxStep" data-field="count" data-index="{{index}}" data-step="-1">−</button><input class="pt-ilin" type="text" inputmode="numeric" data-cx-num="count" data-index="{{index}}" value="{{count}}" aria-label="{{../labels.includes}}"><button type="button" data-action="cxStep" data-field="count" data-index="{{index}}" data-step="1">+</button></span><select class="pt-ilsel" data-cx-when="{{index}}" aria-label="{{../labels.includes}}">{{#each whens}}<option value="{{value}}" {{#if on}}selected{{/if}}>{{label}}</option>{{/each}}</select><button type="button" class="pt-ilx" data-action="cxRemove" data-index="{{index}}" aria-label="{{localize "ARCHUD.ActionHud.PF2e.RemoveEntry"}}"><i class="fa-solid fa-xmark"></i></button></div>{{/each}}
+              <button type="button" class="pt-iladd" data-action="cxAdd"><i class="fa-solid fa-plus"></i>{{labels.add}}</button>
+            </div>
+          </div>
+        </div>
+        {{/with}}{{/if}}
+        {{#if composer.activity}}<div class="ah-cards pt-actc">{{#each composer.activity.cards}}{{> "modules/archud-pf2e/templates/action-hud/partials/card.hbs" card=this}}{{/each}}</div>{{/if}}
         {{#if composer.variantCards.length}}
         <div class="ah-vcards">{{#each composer.variantCards}}<button type="button" class="ah-vcard {{#if active}}on{{/if}}" data-action="pickGlyph" data-key="overlay" data-value="{{value}}" {{#if actions}}data-actions="{{actions}}"{{/if}}>
           <span class="ah-vch"><strong>{{name}}</strong>{{#if cost}}{{> "modules/archud-pf2e/templates/action-hud/partials/cost.hbs" cost=cost size=10}}{{/if}}</span>
@@ -150,6 +167,25 @@
               <td>{{#if penalty}}<span class="pt-hpen">{{penalty}}</span>{{else}}—{{/if}}</td>
               <td>{{#if result}}<span class="pt-hres {{result.cls}}">{{result.label}}{{#if result.total}} · {{result.total}}{{/if}}</span>{{else}}—{{/if}}</td>
               <td class="u"><button type="button" class="ah-btn sm" data-action="undoTo" data-index="{{index}}"><i class="fa-solid fa-rotate-left"></i>{{localize "ARCHUD.ActionHud.History.UndoTo"}}</button></td>
+            </tr>
+            {{/each}}
+          </tbody>
+        </table>
+        {{/if}}
+
+        {{#if composer.questionRows.length}}
+        {{!-- The GM's questions: critical failures on a fact a player asked about. --}}
+        <table class="pt-htbl pt-qtbl pt-asktbl">
+          <thead><tr><th>{{localize "ARCHUD.ActionHud.PF2e.Question.Creature"}}</th><th>{{localize "ARCHUD.ActionHud.PF2e.Question.AskedBy"}}</th><th>{{localize "ARCHUD.ActionHud.PF2e.Question.Fact"}}</th><th>{{localize "ARCHUD.ActionHud.PF2e.Real"}}</th><th>{{localize "ARCHUD.ActionHud.PF2e.Question.FalseValue"}}</th><th></th></tr></thead>
+          <tbody>
+            {{#each composer.questionRows}}
+            <tr>
+              <td><span class="pt-htn pt-qwho">{{#if img}}<img src="{{img}}" alt="">{{else}}<i class="fa-solid fa-dragon"></i>{{/if}}<span><strong>{{name}}</strong></span></span></td>
+              <td>{{asker}}</td>
+              <td>{{fact}}</td>
+              <td class="pt-askreal">{{real}}</td>
+              <td><span class="pt-ilr">{{#if iwr}}<select class="pt-ilsel" data-q-type="{{id}}" aria-label="{{fact}}">{{#each options}}<option value="{{value}}" {{#if on}}selected{{/if}}>{{label}}</option>{{/each}}</select>{{#if hasValue}}<span class="pt-ilnum"><button type="button" data-action="qStep" data-id="{{id}}" data-step="-1">−</button><input class="pt-ilin" type="text" inputmode="numeric" data-q-value="{{id}}" value="{{value}}" aria-label="{{fact}}"><button type="button" data-action="qStep" data-id="{{id}}" data-step="1">+</button></span>{{/if}}{{else}}<span class="pt-ilnum"><button type="button" data-action="qStep" data-id="{{id}}" data-step="-{{step}}">−</button><input class="pt-ilin" type="text" inputmode="numeric" data-q-value="{{id}}" value="{{value}}" aria-label="{{fact}}"><button type="button" data-action="qStep" data-id="{{id}}" data-step="{{step}}">+</button></span>{{/if}}</span></td>
+              <td><span class="pt-askbtns"><button type="button" class="ah-btn primary" data-action="qSend" data-id="{{id}}">{{localize "ARCHUD.ActionHud.PF2e.Question.Send"}}</button><button type="button" class="pt-ilx" data-action="qNone" data-id="{{id}}" aria-label="{{localize "ARCHUD.ActionHud.PF2e.Question.none"}}" data-tooltip="{{localize "ARCHUD.ActionHud.PF2e.Question.none"}}" data-tooltip-direction="UP"><i class="fa-solid fa-xmark"></i></button></span></td>
             </tr>
             {{/each}}
           </tbody>
@@ -273,7 +309,8 @@
   <div class="ah-f2">
     {{#with composer.foot}}
     {{#if secondary}}<button type="button" class="ah-btn ah-ib" data-action="{{secondary.action}}" {{#if secondary.disabled}}disabled{{/if}} aria-label="{{secondary.label}}" data-tooltip="{{secondary.label}}" data-tooltip-direction="UP"><i class="{{secondary.icon}}"></i>{{#if (eq secondary.action "resetIntel")}}<span class="px3-add">{{secondary.label}}</span>{{/if}}</button>{{/if}}
-    {{#if edit}}<button type="button" class="ah-btn ah-ib {{#if edit.on}}on{{/if}}" data-action="macroEdit" aria-pressed="{{#if edit.on}}true{{else}}false{{/if}}" aria-label="{{edit.label}}" data-tooltip="{{edit.label}}" data-tooltip-direction="UP"><i class="fa-solid fa-pen"></i></button>{{/if}}
+    {{#if edit}}<button type="button" class="ah-btn ah-ib {{#if edit.on}}on{{/if}}" data-action="{{#if edit.action}}{{edit.action}}{{else}}macroEdit{{/if}}" aria-pressed="{{#if edit.on}}true{{else}}false{{/if}}" aria-label="{{edit.label}}" data-tooltip="{{edit.label}}" data-tooltip-direction="UP"><i class="fa-solid fa-pen"></i></button>{{/if}}
+    {{#if reset}}<button type="button" class="ah-btn" data-action="{{reset.action}}">{{reset.label}}</button>{{/if}}
     {{#if note}}<span class="pt-fnote">{{note}}</span>{{/if}}
     {{#if rollBar}}<span class="ah-rollbar">{{#each rollBar.toggles}}<button type="button" class="ah-rt {{#if active}}on{{/if}}" data-action="pickGlyph" data-key="{{key}}" data-value="{{value}}" data-toggle="1" aria-pressed="{{#if active}}true{{else}}false{{/if}}" aria-label="{{label}}" data-tooltip="{{label}}" data-tooltip-direction="UP"><i class="{{icon}}"></i></button>{{/each}}<span class="ah-rbonus {{#if rollBar.bonusOn}}on{{/if}}" data-tooltip="{{rollBar.bonusTip}}" data-tooltip-direction="UP"><button type="button" data-action="stepBonus" data-delta="-1" aria-label="−1">−</button><b>{{rollBar.bonus}}</b><button type="button" data-action="stepBonus" data-delta="1" aria-label="+1">+</button></span></span>{{/if}}
     <span class="ah-sp"></span>

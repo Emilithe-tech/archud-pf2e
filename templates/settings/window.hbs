@@ -17,6 +17,20 @@
       {{else}}
       <h3>{{page.title}}{{#if page.gm}}<em>GM</em>{{/if}}</h3>
       {{#each page.rows}}{{> "modules/archud-pf2e/templates/settings/row.hbs"}}{{/each}}
+      {{#if page.actions}}
+      {{!-- Actions (GM): each change to what an action costs and includes, one row; its pen opens the change under it, × puts the action back as PF2e has it. --}}
+      <div class="acf-ax">
+        <div class="acf-axh"><span>{{localize "ARCHUD.Settings.Actions.Action"}}</span><span>{{localize "ARCHUD.ActionHud.Activity.For"}}</span><span>{{localize "ARCHUD.ActionHud.Activity.Costs"}}</span><span>{{localize "ARCHUD.ActionHud.Activity.Includes"}}</span><span></span></div>
+        {{#each page.actions.rows}}
+        <div class="acf-axr {{#if open}}open{{/if}}"><span class="nm">{{name}}</span><span>{{whom}}</span><span>{{cost}}</span><span class="{{#if dim}}dim{{/if}}">{{includes}}</span><span class="ic"><button type="button" class="acf-axi {{#if open}}on{{/if}}" data-action="axEdit" data-key="{{key}}" aria-pressed="{{#if open}}true{{else}}false{{/if}}" aria-label="{{localize 'ARCHUD.ActionHud.Activity.Change'}}" data-tooltip="{{localize 'ARCHUD.ActionHud.Activity.Change'}}"><i class="fa-solid fa-pen"></i></button><button type="button" class="acf-axi" data-action="axDelete" data-key="{{key}}" aria-label="{{localize 'ARCHUD.ActionHud.Activity.ResetPF2e'}}" data-tooltip="{{localize 'ARCHUD.ActionHud.Activity.ResetPF2e'}}"><i class="fa-solid fa-xmark"></i></button></span></div>
+        {{#if editor}}{{> "modules/archud-pf2e/templates/settings/action-edit.hbs" ed=editor}}{{/if}}
+        {{else}}
+        <div class="acf-axr none"><span class="dim">{{localize "ARCHUD.Settings.Actions.None"}}</span></div>
+        {{/each}}
+        {{#if page.actions.fresh}}{{> "modules/archud-pf2e/templates/settings/action-edit.hbs" ed=page.actions.fresh}}{{/if}}
+      </div>
+      {{#unless page.actions.adding}}<button type="button" class="acf-btn ghost acf-axnew" data-action="axNew"><i class="fa-solid fa-plus"></i>{{localize "ARCHUD.ActionHud.Activity.AddPart"}}</button>{{/unless}}
+      {{/if}}
       {{#if page.keys}}
       {{!-- Hotkeys: each key in a box like Display's; click it, press the new key. While it waits, Clear and Cancel sit to its left; ↺ at the box's end puts back a key you changed. A key another hotkey has too gets a note under the row. --}}
       {{#each page.keys}}

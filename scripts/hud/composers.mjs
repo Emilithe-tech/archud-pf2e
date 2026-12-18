@@ -2,17 +2,20 @@
  * A header (back, name, chips), an optional row (weapon actions and rounds, or spell ranks), the art with its views,
  * choice glyphs, and a footer. The composer only gathers choices; makes the roll and posts its own card.
  */
-import { INTEL_FACTS, IWR_KEYS, MODULE_ID, SAVE_KEYS, number, setting } from "./constants.mjs";
+import { INTEL_FACTS, IWR_KEYS, LIE_DAMAGE_TYPES, MODULE_ID, SAVE_KEYS, number, setting } from "./constants.mjs";
 import { resolveSteps } from "./macro.mjs";
 import { chosenCastOption, evaluateActionAvailability, resolvedCost } from "./availability.mjs";
 import { hudKindOf, hudTimingOf } from "./catalog.mjs";
-import { mapIndex } from "./economy.mjs";
+import { getCombatEconomy, mapIndex } from "./economy.mjs";
 import { defaultStatistic, findStrike, loadedRounds, reloadActions, spellVariantActions, spellVariants, statisticOptions, strikeUsage, weaponAuxiliaries } from "./execution.mjs";
 import { HOLD_COST, HOLD_TRIGGERS, canReady } from "./held.mjs";
 import { APPLY_KINDS, canApplyTo } from "./damage-relay.mjs";
-import { activeConditions, armorClass, immunitiesWeaknessesResistances, pf2eActions, saveModifier, visibleName } from "./pf2e.mjs";
-import { creatureKey, iwrSlug, knownFacts, partyKey } from "./target-intel.mjs";
-import { actorArt, costOf, heroGauges, tokenDistance, actorToken } from "./projection.mjs";
+import { activeConditions, armorClass, bundleEnv, hitPoints, immunitiesWeaknessesResistances, pf2eActions, saveModifier, visibleName } from "./pf2e.mjs";
+import { creatureKey, factText, factValue, falseHitPoints, iwrSlug, knownFacts, knownLies, partyKey, sameFact } from "./target-intel.mjs";
+import { actorArt, cardView, costOf, heroGauges, tokenDistance, actorToken } from "./projection.mjs";
+import { activityOf, activityStrikeFits, activityView, rollToggles, toggleActivity } from "./activity.mjs";
+import { CHANGE_COSTS, CHANGE_KINDS, CHANGE_WHEN } from "./custom-actions.mjs";
+import { actionKind, coveredBy, kindName, liveBundle } from "./bundles.mjs";
 import { spellSummary } from "./spells.mjs";
 import { orderChoice, orderChoices, orderTrait } from "./companion-hud.mjs";
 import { partyCards } from "./party.mjs";
@@ -197,11 +200,22 @@ function targetChip(env, { range = 0 } = {}) {
 
 function foot(owner, action, selections, { verb = P("Use"), icon = "fa-solid fa-play", plan = true, primary = {} } = {}) {
   const availability = evaluateActionAvailability({ actor: owner, action, selections });
+  const verbed = verbCost(L(verb), action, selections);
+  // Held by the activity in progress (Sudden Charge's Strike): already paid for, as its card says.
+  const bundle = verbed.cost?.actions ? getCombatEconomy(owner)?.bundle : null;
+  if (bundle && !bundle.spent && coveredBy(bundle, actionKind(action, selections), action, bundleEnv(owner))) verbed.cost = { free: true, count: 0 };
+  // A Strike with an activity's option switched on (Fracture Mountains, on the sheet's Strike) uses that activity: its cost.
+  else if (action.kind === "strike" && setting("trackBundles", true)) {
+    const activity = rollToggles(owner).filter(toggle => toggle.checked).map(toggle => toggleActivity(owner, toggle))
+      .find(item => item && liveBundle(bundle)?.itemId !== item.id && activityStrikeFits(owner, item, action));
+    const count = number(activity?.actionCost?.value ?? activity?.system?.actions?.value);
+    if (count) verbed.cost = { actions: true, count };
+  }
   return {
     chat: { action: "sendToChat", icon: "fa-solid fa-comment", label: L(P("ToChatTip")) },
     plan: plan && !action.actorUuid,
     hold: !action.actorUuid && canReady(action) && hudTimingOf(action) !== "reaction" ? { label: L(P("Ready")), cost: chevrons(HOLD_COST) } : null,
-    primary: { ...verbCost(L(verb), action, selections), icon, action: "useComposer", disabled: !availability.available, reason: availability.reason, ...primary }
+    primary: { ...verbed, icon, action: "useComposer", disabled: !availability.available, reason: availability.reason, ...primary }
   };
 }
 
@@ -482,10 +496,15 @@ function strikeComposer(owner, action, state, env) {
     groups.push(pickGroup("versatile", L(P("TypeRow")), "versatile", strike.versatileOptions.map(option => ({ value: option.value, label: damageTypeName(option.value, option.label), icon: DAMAGE_ICONS[option.value] ?? "fa-solid fa-burst" })), current));
   }
   // The weapon's abilities: PF2e's roll-option toggles for it, as switches.
-  const toggles = weaponToggles(owner, strike.item);
-  if (toggles.length) {
-    groups.push({ id: "abilities", caption: L(P("Abilities")), items: [], toggles: toggles.map(toggle => ({ ...toggle, cost: toggle.actions ? { actions: true, count: toggle.actions } : null })) });
-  }
+  // One that is an activity's own (Fracture Mountains) costs the activity's actions and shows only on the Strikes it can be.
+  const toggles = weaponToggles(owner, strike.item).flatMap(toggle => {
+    const activity = toggleActivity(owner, toggle);
+    if (!activity) return [{ ...toggle, cost: toggle.actions ? { actions: true, count: toggle.actions } : null }];
+    if (!activityStrikeFits(owner, activity, action)) return [];
+    const count = number(activity.actionCost?.value ?? activity.system?.actions?.value);
+    return [{ ...toggle, actions: 0, activity: activity.id, cost: count ? { actions: true, count } : null }];
+  });
+  if (toggles.length) groups.push({ id: "abilities", caption: L(P("Abilities")), items: [], toggles });
   if (ammo && !ammo.requiresReload) {
     // Bows and slings shoot straight from what you carry: pick which.
     const current = selections.ammo || ammo.selected?.id || ammo.compatible?.[0]?.id;
@@ -525,6 +544,10 @@ function strikeComposer(owner, action, state, env) {
     if (mustRollDamage(result) && verb.primary?.action === "useComposer") verb.primary = { ...verb.primary, disabled: true, reason: L(P("RollDamageFirst")) };
     // An empty weapon that reloads: once the damage is rolled (or it missed), the next step is Reload.
     if (reloads && empty && verb.primary === strikeAgain) verb.primary = { label: L(P("Reload")), icon: "fa-solid fa-arrows-rotate", action: "weaponAct", act: "reload", disabled: false, reason: "" };
+    // The Strike an activity held (Sudden Charge's): the result stays to apply its damage, and the next step is back to
+    // the activity, not another Strike.
+    const home = state.returnTo?.actionId?.startsWith("item:") ? owner.items?.get?.(state.returnTo.actionId.slice(5)) : null;
+    if (state.returnTo && verb.primary === strikeAgain) verb.primary = { label: home?.name ?? L("ARCHUD.ActionHud.Composer.Back"), icon: "fa-solid fa-chevron-left", action: "back", disabled: false, reason: "" };
   }
   return {
     kind: "weapon", title: strike.label ?? action.name,
@@ -968,8 +991,29 @@ function itemComposer(owner, action, state, env) {
     desc: summaryText(stripHtml(item?.system?.description?.value, 2000)),
     rules: rulesBlocks(item?.system?.description?.value),
     defaults: orderDefaults(order, null),
-    foot: { ...orderFoot(foot(owner, action, selections, { verb: P("Use") }), order), ...(item ? { secondary: sheetButton() } : {}) }
+    foot: { ...orderFoot(foot(owner, action, selections, { verb: P("Use") }), order), ...(item ? { secondary: sheetButton() } : {}) },
+    ...activityPart(owner, action, item, state, env)
   };
+}
+
+/**
+ * An activity that holds other actions (Sudden Charge): its actions as cards in the composer. Once it is under way the
+ * cards show what is used and what is still there, the footer uses the next one, and Complete ends it.
+ */
+function activityPart(owner, action, item, state, env) {
+  const activity = item && !action.actorUuid ? activityOf(owner, item) : null;
+  if (!activity) return {};
+  const economy = env.ownerEconomy ?? env.rawEconomy ?? null;
+  const view = activityView(owner, item, activity, {
+    picks: env.actPicks?.[item.id] ?? {}, started: Boolean(state.started), bundle: economy?.bundle ?? null, actions: env.actions ?? [],
+    cardOf: entry => cardView(owner, entry, 0, economy), env: bundleEnv(owner)
+  });
+  const part = { activity: { cards: view.cards } };
+  if (!view.started) return part;
+  const complete = { action: "actComplete", label: L("ARCHUD.ActionHud.Activity.Complete"), icon: "fa-solid fa-check" };
+  const next = view.next ? { action: "actUse", act: String(view.next.slot), label: L(P(view.next.kind === "weapon" ? "Strike" : "Use")), icon: view.next.kind === "weapon" ? "fa-solid fa-hand-fist" : "fa-solid fa-play", cost: { free: true, count: 0 } } : null;
+  part.foot = { secondary: sheetButton(), chat: { action: "sendToChat", icon: "fa-solid fa-comment", label: L(P("ToChatTip")) }, alt: next ? complete : null, primary: next ?? complete };
+  return part;
 }
 
 /* ---------- defenses (self or target), with the GM's reveal switches ---------- */
@@ -1005,6 +1049,55 @@ function defenseGrid(entries, complete) {
   })) };
 }
 
+/**
+ * The GM's intel list: a row per fact with its real value, what the party sees (? until known; a false fact's made-up
+ * value, marked), the switch that reveals or hides it, and the mask that opens its editor. Level, HP and AC sit beside
+ * the three saves; weaknesses, resistances and immunities take a line each. The editor opens under its fact's line.
+ */
+export function intelTable(subject, lie = null) {
+  const party = partyKey(null);
+  const creature = creatureKey(subject);
+  const stored = new Set(knownFacts(party, creature));
+  const lies = knownLies(party, creature);
+  const all = immunitiesWeaknessesResistances(subject);
+  const hp = hitPoints(subject);
+  // The real values as PF2e words them ("Fire 5"); made-up ones as the editor builds them ("cold 5").
+  const realText = fact => fact === "hp" ? `${number(hp.value)}/${number(hp.max)}`
+    : IWR_KEYS.includes(fact) ? (all[fact] ?? []).map(entry => entry.label).join(", ") || L(P("None")) : factText(fact, factValue(subject, fact));
+  const learned = key => (all[key] ?? []).filter(entry => [entry.label, entry.type, entry.applicationLabel].some(label => label && stored.has(`${key}:${iwrSlug(label)}`)));
+  const cell = id => {
+    const lying = stored.has(id) && id in lies;
+    const part = IWR_KEYS.includes(id) && !stored.has(id) && learned(id).length > 0;
+    const state = lying ? "lie" : stored.has(id) ? "on" : part ? "part" : "off";
+    const fake = id === "hp" && lying ? falseHitPoints(hp, lies.hp) : null;
+    const partyText = lying ? (fake ? `${fake.value}/${fake.max}` : factText(id, lies[id])) : state === "on" ? realText(id) : part ? learned(id).map(entry => entry.label).join(", ") : "?";
+    return { id, label: L(P(`Fact.${id}`)), real: realText(id), party: partyText, state, lie: lying, key: `fact:${id}`, open: lie?.fact === id };
+  };
+  const lines = [["level", "fortitude"], ["hp", "reflex"], ["ac", "will"], ["weaknesses"], ["resistances"], ["immunities"]].map(ids => {
+    const cells = ids.map(cell);
+    const open = cells.find(entry => entry.open);
+    const side = ids.length === 2 && open === cells[0] ? "left" : "right";
+    return { cells, wide: ids.length === 1, editor: open ? { ...intelEditor(subject, open, lie, { stored, lies, realText }), side } : null };
+  });
+  return { lines };
+}
+
+function intelEditor(subject, cell, lie, { stored, realText }) {
+  const fact = cell.id;
+  const draft = lie?.draft;
+  const iwr = IWR_KEYS.includes(fact);
+  const real = factValue(subject, fact);
+  const entries = iwr ? (Array.isArray(draft) ? draft : []).map((entry, index) => ({
+    index, hasValue: fact !== "immunities", value: number(entry.value),
+    options: [...new Set([entry.type, ...LIE_DAMAGE_TYPES])].filter(Boolean).map(type => ({ value: type, label: type.replace(/-/g, " "), on: type === entry.type }))
+  })) : [];
+  return {
+    fact, label: cell.label, iwr, entries, none: iwr && !entries.length,
+    value: iwr ? "" : fact === "hp" ? number(draft) : factText(fact, draft), step: fact === "hp" ? 5 : 1,
+    real: realText(fact), differs: !sameFact(fact, draft, real), known: stored.has(fact), lie: cell.lie
+  };
+}
+
 function defensesComposer(actor, state, env) {
   const self = state.subject !== "target";
   const presentation = env.presentation ?? {};
@@ -1036,7 +1129,9 @@ function defensesComposer(actor, state, env) {
       return { key, known: isGM || view.known, complete: isGM || view.complete, entries };
     });
     const h = presentation.health ?? {};
-    health = h.visible ? { exact: Boolean(h.exact), value: h.exact ? `${h.value}/${h.max}` : h.state ?? "", percent: h.percent ?? 0, state: h.exact ? h.state ?? "" : "", stateId: h.stateId ?? "" } : null;
+    const segs = !h.exact && h.segments?.total ? h.segments : null;
+    health = h.visible ? { exact: Boolean(h.exact), value: h.exact ? `${h.value}/${h.max}` : h.state ?? "", bar: h.bar !== false, segs: segs?.total ?? 0,
+      percent: segs ? Math.round(100 * segs.filled / segs.total) : h.percent ?? 0, state: h.exact ? h.state ?? "" : "", stateId: h.stateId ?? "" } : null;
     level = presentation.level;
   }
   const conditions = (self ? activeConditions(actor) : presentation.conditions ?? []).map(condition => ({ label: condition.value ? `${condition.name} ${condition.value}` : condition.name }));
@@ -1070,7 +1165,8 @@ function defensesComposer(actor, state, env) {
       artline: artLine(null, [level === null || level === undefined ? "" : self ? `${actor.class?.name ?? ""} ${level}`.trim() : F(P("Creature"), { level }), ...traits]),
       views: views(state, [{ id: "quick", label: "ARCHUD.ActionHud.Views.quick", icon: "fa-solid fa-image" }]).tabs, rows: null, nums: null
     },
-    intel: { health, conditions, reveal, revealCount: reveal ? `${knownCount}/${reveal.length}` : "", rows, gm: isGM && !self },
+    intel: { health, conditions, reveal, revealCount: reveal ? `${knownCount}/${reveal.length}` : "", rows, gm: isGM && !self,
+      table: reveal && subject ? intelTable(subject, state.lie?.actor === subject.id ? state.lie : null) : null, knownCount: reveal ? `${knownCount}/${reveal.length}` : "" },
     groups: [],
     foot: footer
   };
@@ -1352,6 +1448,36 @@ function macroComposer(actor, state, env) {
   };
 }
 
+/** After a Recall Knowledge check: which fact the player wants to know. Facts the party knows show what it knows. */
+function askComposer(actor, composer, env) {
+  const presentation = env.askPresentation ?? null;
+  if (!presentation?.selected) return null;
+  const base = defensesComposer(actor, { subject: "target" }, { ...env, presentation });
+  const level = presentation.level;
+  const iwr = Object.fromEntries((presentation.iwrRows ?? []).map(row => [row.key, row]));
+  const health = presentation.health ?? {};
+  const known = {
+    level: level !== null && level !== undefined ? String(level) : null,
+    hp: health.exact ? `${health.value}/${health.max}` : null,
+    ac: presentation.ac !== null && presentation.ac !== undefined ? String(presentation.ac) : null,
+    ...Object.fromEntries((presentation.saves ?? []).map(save => [save.key, save.known ? signed(save.value) : null])),
+    ...Object.fromEntries(IWR_KEYS.map(key => [key, iwr[key]?.known && iwr[key]?.complete ? iwr[key].text : null]))
+  };
+  const tiles = INTEL_FACTS.map(({ id }) => ({ id, label: L(P(`FactName.${id}`)), known: known[id] !== null && known[id] !== undefined, value: known[id] ?? "", on: composer.pick === id }));
+  return {
+    ...base, kind: "ask", title: L(P("RecallKnowledge")),
+    intel: { ask: tiles },
+    foot: { plan: false, hold: null, secondary: null, primary: { label: L(P("Ask")), icon: "fa-solid fa-brain", action: "askSend", disabled: !composer.pick, reason: "" } }
+  };
+}
+
+/** The GM's questions: critical failures on a fact a player asked about, waiting for a false answer. */
+function questionsComposer(env) {
+  const rows = env.questionRows ?? [];
+  return { kind: "questions", title: L(P("Question.Title")), subtitle: "", chips: [], list: [], questionRows: rows,
+    empty: rows.length ? "" : L(P("Question.Empty")), foot: null };
+}
+
 /** The GM's damage queue: every hit waiting in the scene, oldest first, applied or dismissed from its row. */
 function damageQueueComposer(env) {
   const rows = env.damageQueue ?? [];
@@ -1369,6 +1495,8 @@ export function buildComposer(actor, state, env) {
   if (kind === "plan") return planComposer(composer, env);
   if (kind === "held") return heldComposer(env);
   if (kind === "damage") return globalThis.game?.user?.isGM ? damageQueueComposer(env) : null;
+  if (kind === "questions") return globalThis.game?.user?.isGM ? questionsComposer(env) : null;
+  if (kind === "ask") return askComposer(actor, composer, env);
   if (kind === "defenses") return defensesComposer(actor, composer, env);
   if (kind === "member") return memberComposer(globalThis.game?.actors?.get?.(composer.memberId), env);
   if (kind === "party") return partyComposer(actor, env);
@@ -1376,7 +1504,7 @@ export function buildComposer(actor, state, env) {
   const action = env.actions.find(entry => entry.id === composer.actionId);
   if (!action) return null;
   const owner = action.ownerActor ?? actor;
-  const scoped = { ...env, owner };
+  const scoped = { ...env, owner, actPicks: state.actPicks ?? {} };
   let view;
   if (action.kind === "strike") view = strikeComposer(owner, action, composer, scoped);
   else if (action.kind === "spell") view = spellComposer(owner, action, composer, scoped);
@@ -1384,17 +1512,53 @@ export function buildComposer(actor, state, env) {
   else view = itemComposer(owner, action, composer, scoped);
   if (!view) return null;
   if (composer.holding) view = holdComposer(view, composer);
+  // The GM's pen: change what an item's action or PF2e's costs and includes (custom-actions.mjs).
+  if (["item-action", "system-action"].includes(action.kind) && !action.actorUuid && globalThis.game?.user?.isGM) changeEditor(view, composer);
   view.actionId = action.id;
   // The rules text sits behind a button in the footer, so the composer's rows never run under it.
   if (view.rules?.length) {
     // A composer with nothing else in its body (Trip, Seek, an item to use) opens on its rules.
     const bare = !view.groups?.length && !view.stats && !view.weaponRow && !view.levelRow && !view.variantCards?.length
-      && !view.ammoCards?.length && !view.facts && !view.loadedRow && !view.out && !view.intel;
+      && !view.ammoCards?.length && !view.facts && !view.loadedRow && !view.out && !view.intel && !view.activity && !view.custom;
     view.rulesOpen = composer.rulesOpen ?? bare;
     if (view.foot) view.foot.rules = { label: L(P("Rules")), on: view.rulesOpen };
   } else view.rules = null;
   endTurnFoot(view, composer, env);
   return view;
+}
+
+const X = key => `ARCHUD.ActionHud.Activity.${key}`;
+/** An include's name in the editor: PF2e's name for the action, Melee Strike, Ranged Strike, Spell. */
+const includeLabel = kind => (["melee-strike", "ranged-strike", "spell"].includes(kind) ? L(X(`Kind.${kind}`)) : kind === "move" ? L(X("Movement")) : kindName(kind, false));
+
+/**
+ * The pen in the footer opens the editor in the composer's place: what it costs, how many attacks it counts as, who
+ * it's for, and the actions it includes, each with how many and when. Reset to PF2e, Cancel and Save replace the footer.
+ */
+function changeEditor(view, composer) {
+  const draft = composer.cx;
+  const pen = { action: "cxEdit", label: L(X("Change")), on: Boolean(draft) };
+  if (!draft) {
+    if (view.foot) view.foot.edit = pen;
+    return;
+  }
+  // the part's own kind first-listed when it isn't one of the editor's ("Stride or Climb", the action's own movement)
+  const kinds = row => [...new Set([...CHANGE_KINDS, row.kind])].filter(Boolean).map(kind => ({
+    value: kind, on: kind === row.kind, label: kind === row.kind && row.also?.length ? [kind, ...row.also].map(includeLabel).join(` ${L(X("Or"))} `) : includeLabel(kind)
+  }));
+  view.custom = {
+    costs: CHANGE_COSTS.map(value => ({ value, label: L(X(`Cost.${value}`)), on: String(draft.cost) === value })),
+    attacks: number(draft.attacks),
+    whom: [{ value: "self", label: draft.actorName || L(X("Everyone")), on: draft.for === "self" }, { value: "all", label: L(X("Everyone")), on: draft.for === "all" }],
+    includes: (draft.includes ?? []).map((row, index) => ({
+      index, count: number(row.count, 1), kinds: kinds(row),
+      whens: CHANGE_WHEN.map(value => ({ value, label: L(X(`When.${value}`)), on: row.when === value }))
+    })),
+    labels: { costs: L(X("Costs")), attacks: L(X("Attacks")), whom: L(X("For")), includes: L(X("Includes")), add: L(X("AddPart")) }
+  };
+  Object.assign(view, { activity: null, groups: [], variantCards: [], out: null, stats: null });
+  view.foot = { edit: pen, reset: { action: "cxReset", label: L(X("ResetPF2e")) }, alt: { action: "cxCancel", label: L(X("Cancel")) },
+    primary: { action: "cxSave", label: L(X("Save")), icon: "fa-solid fa-check" } };
 }
 
 /**

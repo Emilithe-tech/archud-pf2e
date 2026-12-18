@@ -4,6 +4,7 @@
  * types.
  */
 import { MODULE_ID, number } from "./constants.mjs";
+import { questionText } from "./recall-ask.mjs";
 import { playersCanSeeName, visibleName } from "./pf2e.mjs";
 
 export const CHAT_MIN_HEIGHT = 182;
@@ -208,6 +209,12 @@ export function chatEntry(message) {
   const base = { id: message.id, alias, time: ago(message.timestamp), whisper, open: false };
   if (message.isContentVisible === false) {
     return { ...base, kind: "card", icon: "fa-solid fa-eye-slash", tone: "dim", head: alias, outcome: null, total: "", text: L("ARCHUD.ActionHud.Chat.Hidden"), result: null, details: [], expandable: false };
+  }
+  // A question a player asked on a critical failure: its answers, while it waits (the GMs only see it).
+  const question = message.flags?.[MODULE_ID]?.question;
+  if (question) {
+    const answers = question.status === "open" && globalThis.game?.user?.isGM ? ["make", "write", "none"].map(kind => ({ kind, label: L(`ARCHUD.ActionHud.PF2e.Question.${kind}`) })) : null;
+    return { ...base, kind: "card", icon: "fa-solid fa-circle-question", tone: "dim", head: alias, outcome: null, total: "", text: questionText(question, question.status === "open" ? null : question.answer ?? ""), result: null, details: [], expandable: false, ask: answers };
   }
   const context = message.flags?.pf2e?.context;
   if (context?.type) return pf2eEntry(message, context, base);
