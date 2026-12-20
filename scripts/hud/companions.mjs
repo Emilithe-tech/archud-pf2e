@@ -27,9 +27,19 @@ export function seatKey(actor) {
   return token?.id ? `token-${token.id}` : String(actor?.id ?? "");
 }
 
-function realCombatant(actor, combat) {
+/**
+ * The combatant that is this creature. Unlinked tokens of one creature share its actor id, so a token's actor is
+ * found by its token; the actor id alone only finds a creature that isn't a token's own copy.
+ */
+export function realCombatant(actor, combat) {
   if (!actor || !combat) return null;
-  return Array.from(combat.combatants ?? []).find(combatant => combatant.actor?.id === actor.id || (actor.uuid && combatant.actor?.uuid === actor.uuid)) ?? null;
+  const combatants = Array.from(combat.combatants ?? []);
+  const exact = combatants.find(combatant => combatant.actor === actor || (actor.uuid && combatant.actor?.uuid === actor.uuid));
+  if (exact) return exact;
+  const token = actor.isToken ? actor.token : null;
+  if (token?.id) return combatants.find(combatant => (combatant.tokenId ?? combatant.token?.id) === token.id) ?? null;
+  return combatants.find(combatant => combatant.actor?.id === actor.id && !combatant.actor?.isToken)
+    ?? combatants.find(combatant => combatant.actor?.id === actor.id) ?? null;
 }
 
 function actorByRef(ref, { actors = globalThis.game?.actors } = {}) {

@@ -64,3 +64,19 @@ export function evaluateActionAvailability({ actor, action, selections = {}, com
   }
   return result(AVAILABILITY.AVAILABLE);
 }
+
+/**
+ * Availability of an action's card: available when any choice its composer offers is.
+ * A spell tries each way to cast it; a weapon tries each of its auxiliary actions.
+ */
+export function cardAvailability({ actor, action, combat = globalThis.game?.combat } = {}) {
+  const base = evaluateActionAvailability({ actor, action, selections: {}, combat });
+  if (base.available || !action?.configurable) return base;
+  const choices = action.kind === "spell" ? (action.castOptions ?? []).map((option, index) => ({ castOption: index }))
+    : action.kind === "strike" ? Array.from({ length: Number(action.auxCount) || 0 }, (_, index) => ({ aux: String(index) }))
+    : [];
+  for (const selections of choices) {
+    if (evaluateActionAvailability({ actor, action, selections, combat }).available) return result(AVAILABILITY.AVAILABLE);
+  }
+  return base;
+}

@@ -232,6 +232,19 @@ export async function toggleFact(targetActor, fact, options = {}) {
   return known.includes(fact) ? concealFacts(targetActor, [fact], options) : revealFacts(targetActor, [fact], options);
 }
 
+/**
+ * Reveal or hide one weakness, resistance or immunity ("weaknesses:cold"). Hiding one of a list the party knows whole
+ * keeps the others known, each on its own.
+ */
+export async function toggleIwrEntry(targetActor, fact, options = {}) {
+  const [key] = String(fact).split(":");
+  const party = options.party ?? partyKey(null);
+  if (!IWR_KEYS.includes(key) || !knownFacts(party, creatureKey(targetActor)).includes(key)) return toggleFact(targetActor, fact, { ...options, party });
+  const others = (immunitiesWeaknessesResistances(targetActor)?.[key] ?? []).map(entry => `${key}:${iwrSlug(entry.label)}`).filter(id => id !== fact);
+  await concealFacts(targetActor, [key], { ...options, party });
+  return others.length ? revealFacts(targetActor, others, { ...options, party }) : null;
+}
+
 export async function resetIntel(targetActor = null, { party = null } = {}) {
   if (!canWriteIntel()) return false;
   const store = globalThis.foundry?.utils?.deepClone?.(readStore()) ?? structuredClone(readStore());

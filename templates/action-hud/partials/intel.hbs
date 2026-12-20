@@ -11,7 +11,7 @@
     {{#each intel.table.lines}}
     {{#each cells}}
     <div class="pt-if {{state}} {{#if ../wide}}wide{{/if}} {{#if open}}open{{/if}}" data-fact="{{id}}">
-      <span class="n">{{label}}</span><span class="v">{{real}}</span>
+      <span class="n">{{label}}</span>{{#if entries}}<span class="v tags">{{#each entries}}<button type="button" class="pt-itag {{cls}}" data-action="stepGlyph" data-key="{{key}}" data-max="1">{{label}}</button>{{/each}}</span>{{else}}<span class="v">{{real}}</span>{{/if}}
       <span class="p">{{#if lie}}<i class="fa-solid fa-masks-theater"></i>{{/if}}{{party}}</span>
       <button type="button" class="pt-ifsw" data-action="stepGlyph" data-key="{{key}}" data-max="1" role="switch" aria-checked="{{#if (eq state "off")}}false{{else}}true{{/if}}" aria-label="{{label}}"><span class="pt-sw"></span></button>
       <button type="button" class="pt-ifm" data-action="intelLie" data-fact="{{id}}" aria-label="{{localize "ARCHUD.ActionHud.PF2e.FalseValue"}}" data-tooltip="{{localize "ARCHUD.ActionHud.PF2e.FalseValue"}}" data-tooltip-direction="UP"><i class="fa-solid fa-masks-theater"></i></button>

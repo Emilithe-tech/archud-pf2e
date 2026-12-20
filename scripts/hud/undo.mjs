@@ -8,6 +8,7 @@
  */
 import { MODULE_ID } from "./constants.mjs";
 import { isLeadWindow } from "./windows.mjs";
+import { giveBackCast } from "./spells.mjs";
 import { damageRolledFor, undoDamage } from "./damage-relay.mjs";
 import { bundleEnv } from "./pf2e.mjs";
 import { bundleAttacks, bundleSpent, liveBundle, storedBundle, takeCredit } from "./bundles.mjs";
@@ -144,6 +145,7 @@ export async function undoLastHudAction(actor, combat = globalThis.game?.combat)
     const itemId = String(record.actionId ?? "").startsWith("item:") ? record.actionId.slice(5) : "";
     if (itemId && actor?.flags?.[MODULE_ID]?.recharge?.[itemId] && actor.isOwner) await actor.unsetFlag(MODULE_ID, `recharge.${itemId}`);
     const reverted = record.type === "action" ? await undoRecordDamage(actor, record) : [];
+    if (record.cast) await giveBackCast(combatant.actor ?? actor, record.cast);
     await takeBackCommand(record);
     return { success: true, actionName: record.actionName, type: record.type, remaining: remaining.length, reverted };
   } catch (error) {

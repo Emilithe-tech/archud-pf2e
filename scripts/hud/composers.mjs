@@ -437,6 +437,36 @@ function reloadView(owner, action, state, env, { strike, acts, chips, rounds, re
   };
 }
 
+/** A weapon action that is an action of its own (Raise a Shield), not a change of hands or grip. */
+function auxView(aux) {
+  return aux?.action === "raise-a-shield";
+}
+
+/** A weapon action's own view (the shield's Raise a Shield): use it now, or add it to the plan. */
+function weaponActionView(owner, action, state, { strike, acts, chips, aux, index }) {
+  const cost = Number(aux.actions) || 0;
+  const availability = evaluateActionAvailability({ actor: owner, action: { ...action, name: aux.label, cost: { type: "action", actions: cost }, attack: false, canAttack: true, disabled: false }, selections: { aux: String(index) } });
+  return {
+    kind: "weapon", title: strike.label ?? action.name,
+    subtitle: [aux.label, F(P(cost === 1 ? "ActionCount" : "ActionsCount"), { count: cost })].join(" · "),
+    chips: chips.filter(chip => chip.id !== "hit"),
+    weaponRow: { acts, cells: [], count: "" },
+    art: {
+      img: ownImage(strike.item?.img), icon: "fa-solid fa-shield", color: "var(--ah-k-weapon)", big: aux.label, small: "",
+      nums: null, views: views(state, [{ id: "quick", label: "ARCHUD.ActionHud.Views.quick", icon: "fa-solid fa-image" }]).tabs, rows: null
+    },
+    groups: [],
+    defaults: { aux: String(index) },
+    auxView: true,
+    summary: "",
+    foot: {
+      secondary: strike.item?.id ? sheetButton() : null,
+      plan: !action.actorUuid,
+      primary: { label: aux.label, cost: chevrons(cost), icon: "fa-solid fa-shield", action: "useComposer", disabled: !availability.available, reason: availability.reason }
+    }
+  };
+}
+
 function strikeComposer(owner, action, state, env) {
   const strike = findStrike(owner, action);
   if (!strike) return null;
@@ -462,7 +492,9 @@ function strikeComposer(owner, action, state, env) {
   const acts = [
     { id: "strike", label: L(P("Strike")), icon: "fa-solid fa-hand-fist", literal: true, active: !state.sub || state.sub === "strike" || state.sub.startsWith("usage:") ? usageIndex === 0 : false },
     ...(strike.altUsages ?? []).map((alt, index) => ({ id: `usage:${index + 1}`, label: usageLabel(alt, index + 1), icon: "fa-solid fa-arrows-turn-to-dots", literal: true, active: usageIndex === index + 1 })),
-    ...weaponAuxiliaries(strike).map(({ aux, index }) => ({ id: `aux:${index}`, label: aux.label, icon: AUX_ICONS[aux.annotation] ?? (aux.action === "raise-a-shield" ? "fa-solid fa-shield" : "fa-solid fa-hand"), literal: true, needs: strike.ready === false && aux.annotation === "draw" }))
+    ...weaponAuxiliaries(strike).map(({ aux, index }) => ({ id: `aux:${index}`, label: aux.label, icon: AUX_ICONS[aux.annotation] ?? (aux.action === "raise-a-shield" ? "fa-solid fa-shield" : "fa-solid fa-hand"), literal: true, needs: strike.ready === false && aux.annotation === "draw",
+      // an action of its own (Raise a Shield) opens its own view, to use now or plan; a hand or grip change happens at once
+      pick: auxView(aux), active: state.sub === `aux:${index}` }))
   ];
   // Weapons that reload (crossbows, firearms) get a Reload act; it loads one round of the ammunition picked below.
   const ammo = strike.ammunition;
@@ -522,6 +554,9 @@ function strikeComposer(owner, action, state, env) {
   const mapTag = area || !(usage?.variants?.length > 1) ? null : { cls: `ah-map map-${Math.min(variantIndex, 2)}`, text: penalty ? F(P("Map"), { value: String(penalty).replace("-", "−") }) : L(P("MapNone")) };
   const loadedArt = reloads ? loadedOnArt(ammo) : null;
   if (reloading) return reloadView(owner, action, state, env, { strike, acts, chips, rounds, reload, loadedArt, loadedRow });
+  const auxIndex = String(state.sub ?? "").startsWith("aux:") ? Number(state.sub.slice(4)) : -1;
+  const shown = auxIndex >= 0 ? strike.auxiliaryActions?.[auxIndex] : null;
+  if (shown && auxView(shown)) return weaponActionView(owner, action, state, { strike, acts, chips, aux: shown, index: auxIndex });
   const ready = strike.ready !== false && strike.canAttack !== false && !empty;
   let verb = foot(owner, action, selections, { verb: P("Strike"), icon: "fa-solid fa-hand-fist" });
   if (ready && !area) verb.rollBar = rollBar(selections);
@@ -1071,7 +1106,10 @@ export function intelTable(subject, lie = null) {
     const state = lying ? "lie" : stored.has(id) ? "on" : part ? "part" : "off";
     const fake = id === "hp" && lying ? falseHitPoints(hp, lies.hp) : null;
     const partyText = lying ? (fake ? `${fake.value}/${fake.max}` : factText(id, lies[id])) : state === "on" ? realText(id) : part ? learned(id).map(entry => entry.label).join(", ") : "?";
-    return { id, label: L(P(`Fact.${id}`)), real: realText(id), party: partyText, state, lie: lying, key: `fact:${id}`, open: lie?.fact === id };
+    // a list of more than one: each entry revealed or hidden on its own
+    const list = IWR_KEYS.includes(id) && (all[id] ?? []).length > 1 ? all[id] : null;
+    const entries = list ? list.map(entry => ({ label: entry.label, cls: `${id}${stored.has(id) || learned(id).includes(entry) ? " on" : ""}`, key: `fact:${id}:${iwrSlug(entry.label)}` })) : null;
+    return { id, label: L(P(`Fact.${id}`)), real: realText(id), entries, party: partyText, state, lie: lying, key: `fact:${id}`, open: lie?.fact === id };
   };
   const lines = [["level", "fortitude"], ["hp", "reflex"], ["ac", "will"], ["weaknesses"], ["resistances"], ["immunities"]].map(ids => {
     const cells = ids.map(cell);
@@ -1273,13 +1311,16 @@ function historyComposer(state, env) {
   }), historyRows: rows, empty: "" };
 }
 
-function planComposer(state, env) {
+function planComposer(state, env, actor) {
   const entries = env.planned.map((entry, index) => {
     const action = env.actions.find(candidate => candidate.id === entry.actionId);
     const reload = entry.selections?.reload ? Math.max(0, Number(entry.selections.reload) || 1) : null;
-    const name = reload !== null ? F(P("ReloadLabel"), { weapon: action?.name ?? "" }) : action?.name ?? entry.actionId;
-    return { id: entry.id, step: index + 1, name, icon: reload !== null ? "fa-solid fa-arrows-rotate" : "fa-solid fa-list-check",
-      cost: reload !== null ? { actions: true, count: reload } : action ? costOf(action, entry.selections) : null, missing: !action,
+    // a weapon action (the shield's Raise a Shield) is named and costed as itself
+    const aux = action?.kind === "strike" && entry.selections?.aux !== undefined && entry.selections.aux !== "" ? findStrike(action.ownerActor ?? actor, action)?.auxiliaryActions?.[Number(entry.selections.aux)] ?? null : null;
+    const name = reload !== null ? F(P("ReloadLabel"), { weapon: action?.name ?? "" }) : aux ? aux.label : action?.name ?? entry.actionId;
+    return { id: entry.id, step: index + 1, name, icon: reload !== null ? "fa-solid fa-arrows-rotate" : aux ? "fa-solid fa-shield" : "fa-solid fa-list-check",
+      // a part an activity before it holds (a Strike of Flurry of Blows) is paid for with the activity
+      cost: entry.selections?.partOf ? { free: true, count: 0 } : reload !== null ? { actions: true, count: reload } : aux ? { actions: true, count: Number(aux.actions) || 0 } : action ? costOf(action, entry.selections) : null, missing: !action,
       targets: entry.targets.map(target => visibleName(globalThis.fromUuidSync?.(target.uuid) ?? null, target.name)).join(", ") };
   });
   const total = entries.reduce((sum, entry) => sum + (entry.cost?.actions ? entry.cost.count : 0), 0);
@@ -1492,7 +1533,7 @@ export function buildComposer(actor, state, env) {
   const kind = composer.kind;
   if (kind === "conditions") return conditionsComposer(composer.subject === "target" ? globalThis.canvas?.tokens?.get?.(composer.tokenId)?.actor ?? null : actor, composer);
   if (kind === "history") return historyComposer(composer, env);
-  if (kind === "plan") return planComposer(composer, env);
+  if (kind === "plan") return planComposer(composer, env, actor);
   if (kind === "held") return heldComposer(env);
   if (kind === "damage") return globalThis.game?.user?.isGM ? damageQueueComposer(env) : null;
   if (kind === "questions") return globalThis.game?.user?.isGM ? questionsComposer(env) : null;

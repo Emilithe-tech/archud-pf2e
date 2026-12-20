@@ -10,7 +10,7 @@ import { commandCompanion, economyAfter, ensureCombatEconomy, mapIndex } from ".
 import { commandLine, commandOrder, orderTrait } from "./companion-hud.mjs";
 import { bundleEnv, pf2eAction, strikesOf } from "./pf2e.mjs";
 import { recordRecentAction } from "./preferences.mjs";
-import { collectSpellData } from "./spells.mjs";
+import { castSpent, castStock, collectSpellData } from "./spells.mjs";
 import { actionUndoRecord, appendUndoChanges } from "./undo.mjs";
 import { openingBundle, settleAction, storedBundle } from "./bundles.mjs";
 import { rechargeOf, rollRecharge } from "./creature.mjs";
@@ -323,10 +323,14 @@ async function runSpell(actor, action, { selections }) {
   if (Number.isInteger(option.slotId)) castOptions.slotId = option.slotId;
   const variant = selections.overlay ? spellVariants(spell).find(entry => entry.id === selections.overlay) : null;
   const casting = variant ? spell.loadVariant?.({ overlayIds: [variant.id], castRank: option.rank }) ?? spell : spell;
-  if (spell.parentItem?.consume) await spell.parentItem.consume();
+  const item = spell.parentItem ?? null;
+  const before = castStock(actor, collection.entry, spell, item);
+  if (item?.consume) await item.consume();
   else await collection.entry.cast(casting, castOptions);
+  // what undoing it gives back
+  const cast = castSpent(before, castStock(actor, collection.entry, spell, item), { entryId: action.entryId, spellId: (spell.original ?? spell).id, itemId: item?.id ?? "" });
   const actions = variant ? spellVariantActions(variant.spell) : null;
-  return { success: true, output: { spell: casting, rank: option.rank }, ...(actions ? { cost: { type: "action", actions } } : {}) };
+  return { success: true, output: { spell: casting, rank: option.rank }, ...(actions ? { cost: { type: "action", actions } } : {}), ...(cast ? { record: { cast } } : {}) };
 }
 
 async function runConsumable(actor, action) {
@@ -376,6 +380,19 @@ export async function findHudAction(actor, actionOrId) {
   return discoverHudActions(actor, { spellData }).find(action => action.id === id) ?? (typeof actionOrId === "object" ? actionOrId : null);
 }
 
+/**
+ * What casting a spell opens: what the creature's passive abilities add to it (a Reaper's free Strike after Create
+ * Thrall). Once a round: not again on a turn that has already used it.
+ */
+export function spellOpening(actor, action, economy = null) {
+  const spell = actor?.items?.get?.(action?.spellId);
+  const slug = String(spell?.slug ?? spell?.system?.slug ?? spell?.name ?? action?.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const opens = slug ? openingBundle(actor, { slug, name: action.name }) : null;
+  if (!opens) return null;
+  const used = (economy?.combatant?.flags?.[MODULE_ID]?.undoHistory ?? []).some(record => record?.partOf && record.partOf === opens.name);
+  return used ? null : opens;
+}
+
 export async function executeHudAction(actor, actionOrId, { selections = {}, targetToken = [...(globalThis.game?.user?.targets ?? [])][0] ?? null, event = null, costOverride = null, toggle = "" } = {}) {
   const looked = await findHudAction(actor, actionOrId);
   if (!actor || !looked) return { success: false, reason: "That action is no longer available." };
@@ -412,7 +429,8 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
   // open one holds costs nothing now.
   const plain = !(picks.reload || (picks.aux !== undefined && picks.aux !== ""));
   // A command's text lists what the creature commanded can do; none of it is the commander's to take.
-  const opens = !setting("trackBundles", true) || orderTrait(looked) ? null : item ? openingBundle(actor, { item }) : action.kind === "system-action" && plain ? openingBundle(actor, { slug: action.actionSlug, name: action.name, movement: setting("trackMovement", true) }) : null;
+  const opens = !setting("trackBundles", true) || orderTrait(looked) ? null : item ? openingBundle(actor, { item }) : action.kind === "system-action" && plain ? openingBundle(actor, { slug: action.actionSlug, name: action.name, movement: setting("trackMovement", true) })
+    : action.kind === "spell" ? spellOpening(actor, action, economy) : null;
   const settled = economy ? settleAction(economy, { action, selections: picks, cost: asked, attack, opens, degree: rollResult(outcome, false)?.degree ?? "", env: bundleEnv(actor) }) : { cost: asked, attacks: 0, bundle: null, covered: "" };
   const cost = settled.cost;
   if (economy && action.kind !== "macro") {

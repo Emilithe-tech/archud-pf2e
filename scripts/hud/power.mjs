@@ -132,6 +132,7 @@ export function sectionRows({ gm = Boolean(globalThis.game?.user?.isGM), combo =
       toggle("exploreBar"),
       row("performanceStats", "select", { options: PERFORMANCE_STATS.map(value => ({ value, label: S(`Perf.${value}`), on: value === perf })) }),
       row("playerList", "select", { options: PLAYER_LISTS.map(value => ({ value, label: S(`Users.${value}`), on: value === users })) }),
+      toggle("signatureRanks"),
       { ...toggle("flyTextHero"), ...head("rolls", "fa-dice-d20") },
       toggle("flyTextTarget"),
       toggle("autoRollStrikeDamage"), toggle("autoPlaceAbilityArea"), toggle("autoRollAbilityDamage")

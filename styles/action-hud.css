@@ -2045,6 +2045,8 @@ body.arc-players-own #players { display: none; }
 #archud .pt-if .n { color: var(--ah-dim); font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 600) calc(9.5px * var(--arc-tz-labels, 1)) var(--arc-tf-labels, var(--arc-font-label)); letter-spacing: 0.1em; text-transform: uppercase; }
 #archud .pt-if .v { min-width: 0; overflow: hidden; color: var(--ah-ink); font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(13px * var(--arc-tz-labels, 1))/1.2 var(--arc-tf-labels, var(--arc-font-label)); text-overflow: ellipsis; white-space: nowrap; }
 #archud .pt-if .p { min-width: 0; overflow: hidden; color: var(--pf-blue, #171f69); font: var(--arc-ti-labels, normal) var(--arc-tw-labels, 700) calc(13px * var(--arc-tz-labels, 1))/1.2 var(--arc-tf-labels, var(--arc-font-label)); text-overflow: ellipsis; white-space: nowrap; }
+#archud .pt-if .v.tags { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 0; overflow: visible; white-space: normal; }
+#archud.px12 .pt-if .v.tags .pt-itag { height: 20px; padding: 0 7px; }
 #archud .pt-if.off .p { color: #a8998a; }
 #archud .pt-if.part .p { color: color-mix(in srgb, var(--pf-blue, #171f69) 65%, #fff); }
 #archud .pt-if.lie .p { display: inline-flex; align-items: center; gap: 4px; justify-self: start; max-width: 100%; padding: 3px 5px; outline: 1px dashed #a3301c; outline-offset: -1px; background: rgba(163, 48, 28, 0.07); color: #8f1d17; }

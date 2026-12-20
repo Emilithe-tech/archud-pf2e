@@ -1,7 +1,7 @@
 import { MODULE_ID, number, setting } from "./constants.mjs";
 import { storedBundle } from "./bundles.mjs";
 import { conditionValue, getCondition, hasCondition, isIncapacitated, landSpeed } from "./pf2e.mjs";
-import { actsIndependently, companionSeat, isOrderBundle } from "./companions.mjs";
+import { actsIndependently, companionSeat, isOrderBundle, realCombatant } from "./companions.mjs";
 
 const whole = value => Math.max(0, Math.floor(number(value)));
 const FLAG = "economy";
@@ -9,8 +9,7 @@ const FLAG = "economy";
 /** The creature's combatant, or for a minion or an eidolon its seat on its master's combatant (companions.mjs). */
 export function combatantForActor(actor, combat = globalThis.game?.combat) {
   if (!actor || !combat) return null;
-  return Array.from(combat.combatants ?? []).find(combatant => combatant.actor?.id === actor.id || (actor.uuid && combatant.actor?.uuid === actor.uuid))
-    ?? companionSeat(actor, combat);
+  return realCombatant(actor, combat) ?? companionSeat(actor, combat);
 }
 
 export function isActiveCombatant(combatant, combat = combatant?.combat ?? globalThis.game?.combat) {

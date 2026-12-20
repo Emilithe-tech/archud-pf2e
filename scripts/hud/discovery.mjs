@@ -98,6 +98,7 @@ function strikeActions(actor) {
       attack: !area,
       configurable: true,
       hasOptions,
+      auxCount: list(strike.auxiliaryActions).length,
       ready: strike.ready !== false,
       canAttack: strike.canAttack !== false,
       disabled: strike.canAttack === false && !strike.auxiliaryActions?.length,
@@ -176,11 +177,28 @@ function systemActions(actor) {
   });
 }
 
+/**
+ * A signature spell's cards, one per rank it can be cast at (with the player's Signature spells at every rank on): each
+ * casts at its own rank. Other spells keep one card.
+ */
+function spellRecords(record, everyRank = Boolean(setting("signatureRanks", false))) {
+  if (!everyRank || record.isCantrip || !record.options.some(option => option.signature)) return [record];
+  const base = Math.max(1, number(record.spell?.rank, 1));
+  const ranks = [...new Set(record.options.map(option => option.rank))].sort((a, b) => a - b);
+  return ranks.map(rank => ({
+    ...record,
+    id: rank === base ? record.id : `${record.id}@${rank}`,
+    rank,
+    options: record.options.filter(option => option.rank === rank).map((option, index) => ({ ...option, index }))
+  }));
+}
+
 function spellActions(spellData = []) {
-  return spellData.map(record => {
+  return spellData.flatMap(entry => spellRecords(entry)).map(record => {
     const spell = record.spell;
     const cost = spellCost(spell?.system?.time?.value);
     const usable = record.options.filter(option => option.usable);
+    const rank = record.rank ?? Math.max(1, number(spell.rank, 1));
     return baseAction({
       id: record.id,
       kind: "spell",
@@ -196,7 +214,7 @@ function spellActions(spellData = []) {
       castTime: cost.label,
       traits: [...list(spell.system?.traits?.value)],
       attack: Boolean(spell.isAttack),
-      rank: Math.max(1, number(spell.rank, 1)),
+      rank,
       isCantrip: record.isCantrip,
       isFocus: record.isFocus,
       castOptions: record.options,
@@ -204,7 +222,7 @@ function spellActions(spellData = []) {
       disabled: usable.length === 0,
       disabledReason: usable.length ? "" : record.isFocus ? "No Focus Points" : "No slots or uses left",
       category: record.category,
-      tags: [record.entryName, record.tradition, record.isCantrip ? "cantrip" : `rank ${spell.rank}`].filter(Boolean)
+      tags: [record.entryName, record.tradition, record.isCantrip ? "cantrip" : `rank ${rank}`].filter(Boolean)
     });
   });
 }

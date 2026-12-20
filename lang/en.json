@@ -909,6 +909,7 @@
         "exploreBar": "Exploration bar",
         "performanceStats": "Display performance information",
         "playerList": "Display other users",
+        "signatureRanks": "Signature spells at every rank",
         "autoRollStrikeDamage": "Auto roll for Strike on hit",
         "autoPlaceAbilityArea": "Place ability areas",
         "autoRollAbilityDamage": "Auto roll ability damage",
@@ -942,6 +943,7 @@
         "exploreBar": "Out of combat: your portrait, HP, rolls and activity at the bottom left",
         "performanceStats": "Each online user's ping and your FPS, in the player list above the HUD and the exploration bar",
         "playerList": "Who the player list above the HUD shows: no one, the users online, or everyone. Its arrow shows everyone either way",
+        "signatureRanks": "A signature spell gets a card at each rank you can cast it at, as on the character sheet",
         "autoRollStrikeDamage": "A Strike that hits rolls its damage straight away (critical damage on a critical hit)",
         "autoPlaceAbilityArea": "Using an ability with one area (a cone, line or burst) starts placing it",
         "autoRollAbilityDamage": "Using an ability with one damage roll (Breath of the Dragon) rolls that damage for you",
@@ -1218,6 +1220,11 @@
         "active": "Active only",
         "all": "All"
       }
+    },
+    "ShareLife": {
+      "Takes": "{spell}: {caster} takes {damage} of it.",
+      "Ends": "{spell} ends.",
+      "Far": "{spell} ends: {caster} is more than 30 feet away."
     }
   }
 }

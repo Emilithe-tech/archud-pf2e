@@ -81,6 +81,7 @@ export async function collectSpellData(actor) {
           usable,
           uses: innateUses ?? (entry.isSpontaneous ? groupUses : null),
           focusCost,
+          signature: Boolean(active.signature && active.virtual),
           label: optionLabel(entry, group, rank, slotIndex, active)
         };
         const record = records.get(key) ?? {
@@ -117,4 +118,74 @@ export function spellSummary(spell) {
     { label: "Defense", value: defense ? (defense === "ac" ? "AC (spell attack)" : `${system.defense?.save?.basic ? "basic " : ""}${defense}`) : "" },
     { label: "Duration", value: `${system.duration?.sustained ? "sustained, " : ""}${system.duration?.value ?? ""}`.replace(/,\s*$/, "") }
   ].filter(row => row.value && row.value.trim());
+}
+
+const whole = value => Math.max(0, Math.floor(Number(value) || 0));
+
+/** What a cast can use up: its entry's slots, Focus Points, an innate spell's uses and a wand's or staff's charges. */
+export function castStock(actor, entry, spell, item = null) {
+  const slots = entry?.system?.slots ?? null;
+  const original = spell?.original ?? spell;
+  return {
+    slots: slots ? Object.fromEntries(Object.entries(slots).map(([key, slot]) => [key, {
+      value: whole(slot?.value),
+      expended: Object.values(slot?.prepared ?? {}).map(prepared => Boolean(prepared?.expended))
+    }])) : null,
+    focus: whole(actor?.system?.resources?.focus?.value),
+    uses: whole(original?.system?.location?.uses?.value),
+    charges: whole(item?.system?.uses?.value)
+  };
+}
+
+/** What a cast used up, from the stock before and after it, with the ids to give it back; null when it used nothing. */
+export function castSpent(before, after, ids = {}) {
+  const spent = {};
+  for (const [key, slot] of Object.entries(before?.slots ?? {})) {
+    const now = after?.slots?.[key];
+    if (!now) continue;
+    if (slot.value > now.value) (spent.slots ??= {})[key] = slot.value - now.value;
+    const expended = now.expended.flatMap((on, index) => (on && !slot.expended[index] ? [index] : []));
+    if (expended.length) (spent.expended ??= {})[key] = expended;
+  }
+  for (const key of ["focus", "uses", "charges"]) {
+    if (whole(before?.[key]) > whole(after?.[key])) spent[key] = whole(before[key]) - whole(after[key]);
+  }
+  return Object.keys(spent).length ? { ...ids, ...spent } : null;
+}
+
+const plainCopy = value => globalThis.foundry?.utils?.deepClone?.(value) ?? JSON.parse(JSON.stringify(value));
+
+/** Give back what castSpent says a cast used: the slot unexpended, the Focus Point, the use or the charge. */
+export async function giveBackCast(actor, cast) {
+  if (!actor || !cast) return false;
+  const items = actor.items;
+  const entry = cast.entryId ? items?.get?.(cast.entryId) : null;
+  const changes = {};
+  for (const [key, count] of Object.entries(cast.slots ?? {})) {
+    const slot = entry?.system?.slots?.[key];
+    if (slot) changes[`system.slots.${key}.value`] = Math.min(whole(slot.max) || Infinity, whole(slot.value) + whole(count));
+  }
+  for (const [key, indexes] of Object.entries(cast.expended ?? {})) {
+    const source = entry?._source?.system?.slots?.[key]?.prepared ?? entry?.system?.slots?.[key]?.prepared;
+    if (!source) continue;
+    const prepared = plainCopy(source);
+    for (const index of indexes) if (prepared[index]) prepared[index].expended = false;
+    changes[`system.slots.${key}.prepared`] = prepared;
+  }
+  if (entry && Object.keys(changes).length) await entry.update(changes);
+  if (cast.focus) {
+    const focus = actor.system?.resources?.focus;
+    if (focus) await actor.update({ "system.resources.focus.value": Math.min(whole(focus.max) || Infinity, whole(focus.value) + whole(cast.focus)) });
+  }
+  if (cast.uses) {
+    const spell = items?.get?.(cast.spellId);
+    const uses = spell?.system?.location?.uses;
+    if (uses) await spell.update({ "system.location.uses.value": Math.min(whole(uses.max) || Infinity, whole(uses.value) + whole(cast.uses)) });
+  }
+  if (cast.charges) {
+    const item = items?.get?.(cast.itemId);
+    const uses = item?.system?.uses;
+    if (uses) await item.update({ "system.uses.value": Math.min(whole(uses.max) || Infinity, whole(uses.value) + whole(cast.charges)) });
+  }
+  return true;
 }

@@ -315,6 +315,8 @@ export const OVERRIDES = Object.freeze({
   "projectile-snatching": { on: "deflect-projectile", credits: [C("strike")] },
   "return-fire": { on: "deflect-projectile", credits: [C("strike")] },
   "lesson-of-the-hurricanes-might": { on: "lesson-of-the-circling-gale", credits: [C("strike")] },
+  // a necromancer's Thrall Teamwork: a free melee Strike after Create Thrall, once a round
+  reaper: { on: "create-thrall", credits: [{ ...C("strike", 1, REACH("If an enemy next to your thrall is in your melee reach")), only: "melee" }] },
   // Wording the reader can't follow "This counts as two attacks", whether or not the spell has an attack roll of its
   // own.
   spellstrike: { credits: [C("spell"), C("strike")], fixedAttacks: 2, hold: true },
@@ -382,7 +384,7 @@ export function bundleOf(item, { overrides = OVERRIDES, names = [] } = {}) {
 /** Credits a creature's passive feats add when `slug` is used (Monster Hunter on Hunt Prey). */
 export function passiveCredits(actor, slug, { overrides = OVERRIDES } = {}) {
   const feats = [...(actor?.itemTypes?.feat ?? []), ...(actor?.itemTypes?.action ?? [])];
-  return feats.flatMap(feat => { const fixed = overrides[slugOf(feat)]; return fixed?.on === slug ? fixed.credits.map(credit => ({ kinds: [...credit.kinds], count: credit.count, ...(credit.cond ? { cond: { ...credit.cond } } : {}), from: feat.name })) : []; });
+  return feats.flatMap(feat => { const fixed = overrides[slugOf(feat)]; return fixed?.on === slug ? fixed.credits.map(credit => ({ kinds: [...credit.kinds], count: credit.count, ...(credit.only ? { only: credit.only } : {}), ...(credit.cond ? { cond: { ...credit.cond } } : {}), from: feat.name })) : []; });
 }
 
 /** The kind of action the HUD is about to run, as a bundle would name it. */

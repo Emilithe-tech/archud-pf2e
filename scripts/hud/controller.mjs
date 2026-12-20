@@ -34,7 +34,7 @@ import { isOn, setOn } from "./power.mjs";
 import { rollInitiativeWith } from "./initiative.mjs";
 import { HUD_PARTS, hudRefreshPartsForActor, mapHudParts } from "./invalidation.mjs";
 import { captureTabs, playTabs, sinkComposer } from "./motion.mjs";
-import { getHudPreferences, prepareHudAction, rememberedSelections, removePreparedHudAction, saveHudSequence, setHudPreferences, togglePartyPin, togglePinnedAction } from "./preferences.mjs";
+import { getHudPreferences, plannedTokens, prepareHudAction, rememberedSelections, removePreparedHudAction, saveHudSequence, setHudPreferences, togglePartyPin, togglePinnedAction } from "./preferences.mjs";
 import { HOTKEY_CARDS, buildHudContext, cardColumnsFor } from "./projection.mjs";
 import { trimPortraits } from "./portraits.mjs";
 import { applyCurrentTheme } from "./themes.mjs";
@@ -44,7 +44,7 @@ import { watchSidebar } from "./sidebar.mjs";
 import { collectSpellData } from "./spells.mjs";
 import { allCardsContext, allLayout, allStrikeFormulas, playerAllContext } from "./all.mjs";
 import { clearRecharge, creatureContext, critRecharges, isCreature, rechargeItemFor, rechargeOf, rollRecharge, setRecharge } from "./creature.mjs";
-import { concealFacts, creatureKey, factValue, knownLies, partyKey, resetIntel, revealFacts, setFact, toggleFact } from "./target-intel.mjs";
+import { concealFacts, creatureKey, factValue, knownLies, partyKey, resetIntel, revealFacts, setFact, toggleFact, toggleIwrEntry } from "./target-intel.mjs";
 import { createHistoryMacro, moveStep, saveMacroSteps, stepOf } from "./macro.mjs";
 import { getHudUndoHistory, recordHudMovement, refundToggle, undoHudActionsThrough, undoLastHudAction } from "./undo.mjs";
 
@@ -1238,7 +1238,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   async #toggleFact(key) {
     const actor = this.#intelActor();
     if (!actor || !game.user.isGM) return;
-    await toggleFact(actor, key.slice(5));
+    const fact = key.slice(5);
+    await (fact.includes(":") ? toggleIwrEntry(actor, fact) : toggleFact(actor, fact));
     return this.render({ parts: ["main", "target"] });
   }
 
@@ -1464,6 +1465,24 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return undefined;
   }
 
+  /** The parts picked in an activity's composer, in order, stopping at the first movement part. */
+  #plannedParts(action) {
+    if (action?.kind !== "item-action" || action.actorUuid) return [];
+    const owner = action.ownerActor ?? this.actor;
+    const item = owner?.items?.get?.(action.itemId);
+    const activity = item ? activityOf(owner, item) : null;
+    if (!activity) return [];
+    const picks = this.state.actPicks?.[item.id] ?? {};
+    const actions = this.#context?.actions ?? [];
+    const parts = [];
+    for (const [index, slot] of activitySlots(activity).entries()) {
+      if (slot.move) break;
+      const part = picks[index] !== undefined ? slotAction(slot, actions, picks[index]) : null;
+      if (part) parts.push({ id: part.id, partOf: item.id });
+    }
+    return parts;
+  }
+
   /** The card picked for an activity's Add action goes into its part, and the player goes back to the activity. */
   #pickInto(id) {
     const picking = this.state.picking;
@@ -1651,7 +1670,9 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onWeaponAct(event, target) {
     const composer = this.state.composer;
     const act = String(target.dataset.act ?? "");
-    if (act.startsWith("aux:")) {
+    // Raise a Shield has a view of its own (use it or plan it); the rest happen at once
+    const own = act.startsWith("aux:") && this.#context?.composer?.weaponRow?.acts?.find(entry => entry.id === act)?.pick;
+    if (act.startsWith("aux:") && !own) {
       const action = this.#action(composer.actionId);
       const result = await this.#execute(action, { selections: { aux: act.slice(4) }, event });
       if (!result?.success && result?.reason) ui.notifications.warn(result.reason);
@@ -1660,7 +1681,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     composer.sub = act;
     composer.view = "quick";
     composer.holding = false;
-    if (act === "reload") return this.render({ parts: ["main"] });
+    if (act === "reload" || own) return this.render({ parts: ["main"] });
     composer.selections.usage = act.startsWith("usage:") ? act.slice(6) : "0";
     this.render({ parts: ["main"] });
   }
@@ -1796,6 +1817,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const action = this.#action(this.#context?.composer?.actionId ?? composer.actionId);
     if (!action) return;
     const reloading = Boolean(this.#context?.composer?.reloadView);
+    const raising = Boolean(this.#context?.composer?.auxView);
     const token = this.#targetToken();
     // A Strike that isn't the one an activity holds doesn't get the activity's extra damage; one made with an activity's
     // option switched on outside the HUD (Fracture Mountains on the sheet's Strike) is that activity.
@@ -1813,7 +1835,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     // After a reload, the composer goes back to the Strike, ready to fire.
     // The last shot's result goes with it, unless its damage still has to be rolled.
-    if (reloading && result?.success) {
+    if ((reloading || raising) && result?.success) {
       composer.sub = "strike";
       if (!mustRollDamage(composer.result)) delete composer.result;
     }
@@ -2376,6 +2398,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onAddToPlan() {
     const id = this.#context?.composer?.actionId ?? this.state.composer.actionId;
     await prepareHudAction(this.actor, id, this.#picks(), this.state.targetTokens ?? []);
+    // An activity's picked parts (Flurry of Blows' two Strikes) follow it in the plan, up to a part that moves first.
+    for (const part of this.#plannedParts(this.#action(id))) await prepareHudAction(this.actor, part.id, { partOf: part.partOf }, this.state.targetTokens ?? []);
     ui.notifications.info(game.i18n.format("ARCHUD.Notifications.NameIsPreparedForYourTurn", { name: this.#action(id)?.name ?? "" }));
     this.render({ parts: ["main", "rail"] });
   }
@@ -2821,7 +2845,11 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @this {ArcHud} */
   static async #onRunPlan(event) {
     for (const entry of [...(this.#context?.planned ?? [])]) {
-      const result = await executeHudAction(this.actor, entry.actionId, { selections: entry.selections, targetToken: this.#targetToken(), event });
+      // the creatures it was planned against become the targets again, so the spell's or action's card, and whatever
+      // acts on its targets, sees them
+      const planned = plannedTokens(entry);
+      if (planned.length) await targetTokens(planned);
+      const result = await executeHudAction(this.actor, entry.actionId, { selections: entry.selections, targetToken: planned[0] ?? this.#targetToken(), event });
       if (!result.success) break;
       await rollDamageAfterStrike(this.actor, result.action, result, entry.selections ?? {});
       await removePreparedHudAction(this.actor, entry.id);

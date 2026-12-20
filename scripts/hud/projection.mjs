@@ -1,7 +1,7 @@
 /** Synchronous: spell lists are collected first and passed in. */
 import { commandActions, companionTurn, creatureSwitches } from "./companion-hud.mjs";
 import { SAVE_KEYS, number } from "./constants.mjs";
-import { evaluateActionAvailability, resolvedCost } from "./availability.mjs";
+import { cardAvailability, resolvedCost } from "./availability.mjs";
 import { FAVORITE_FILTERS, HUD_TABS, HUD_TIMING_FILTERS, OPEN_SEARCH_TABS, allActions, hudKindOf, hudTabActions, hudTimingOf, isRecallKnowledgeAction, spellGroupOf, spellGroups } from "./catalog.mjs";
 import { chatContext, chatLogTools, chatTicker, messageModesContext } from "./chat.mjs";
 import { discoverHudActions } from "./discovery.mjs";
@@ -227,8 +227,8 @@ function spellBand(action) {
 export function cardView(actor, action, index, economy) {
   const kind = hudKindOf(action);
   const owner = action.ownerActor ?? actor;
-  const availability = evaluateActionAvailability({ actor: owner, action, selections: {} });
-  const usable = availability.available || action.configurable;
+  const availability = cardAvailability({ actor: owner, action });
+  const usable = availability.available;
   const situational = situationalReason(owner, action);
   const img = action.img && !String(action.img).startsWith("icons/svg/") ? action.img : "";
   const view = {

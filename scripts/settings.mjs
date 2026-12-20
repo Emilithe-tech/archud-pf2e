@@ -151,6 +151,12 @@ export function registerSettings() {
     hint: "Player Core's rules, for characters. Down to 0 HP: unconscious and Dying 1 (2 from a critical hit or a critically failed save), plus Wounded. Damage while dying: Dying +1 (+2 on a critical). Healed to 1 HP or more: Dying and Unconscious end and Wounded goes up by 1. Nonlethal damage knocks out without Dying. Turn it off if another module already does this.",
     scope: "world", config: true, restricted: true, type: Boolean, default: true
   });
+  register("signatureRanks", {
+    name: "Signature spells at every rank",
+    hint: "A signature spell gets a card at each rank you can cast it at, as on the character sheet, not one card at its own rank.",
+    scope: "client", config: true, type: Boolean, default: false,
+    onChange: refreshHud
+  });
   register("exploreBar", {
     name: "Out of combat: show the exploration bar",
     hint: "While no combat is running, a bar at the bottom left with your character's portrait, HP, Sheet, Party, Treat Wounds and Rest, menus of checks, skills and downtime rolls, and your exploration activity. The player list sits above it.",

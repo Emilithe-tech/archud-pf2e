@@ -13,6 +13,7 @@ import { runSteps } from "./hud/macro.mjs";
 import { registerSheetSync } from "./hud/sheet-sync.mjs";
 import { registerWindows } from "./hud/windows.mjs";
 import { registerDamageRelay } from "./hud/damage-relay.mjs";
+import { registerShareLife } from "./hud/share-life.mjs";
 import { registerIncoming } from "./hud/incoming.mjs";
 import { registerDeletedActions } from "./hud/undo.mjs";
 import { queuePlayerList, registerPlayerList } from "./hud/player-list.mjs";
@@ -75,3 +76,5 @@ Hooks.once("ready", () => { if (game.system?.id === "pf2e") migrateTheme().catch
 // The same user in more than one window: one of them runs the one-client automations.
 Hooks.once("ready", () => { if (game.system?.id === "pf2e") registerWindows(); });
 Hooks.once("ready", () => { if (game.system?.id === "pf2e") registerDamageRelay(); });
+// Share Life: the link it makes, and the damage it splits.
+Hooks.once("ready", () => { if (game.system?.id === "pf2e") registerShareLife(); });

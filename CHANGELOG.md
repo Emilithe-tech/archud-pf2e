@@ -2,6 +2,22 @@
 
 Versions are X.Y.Z: Y goes up for new features, Z for bug fixes. Changes not released yet go under the next version's heading.
 
+## 1.3.1
+
+### Added
+- The GM's Intel panel reveals weaknesses, resistances and immunities one at a time: when a creature has more than one, each is a tag in the list to reveal or hide on its own, and the switch still does the whole list. Hiding one of a list the party knew whole keeps the others known.
+- A necromancer with the Reaper fatal method: after Create Thrall, the HUD holds Thrall Teamwork's free melee Strike, once a round.
+- Signature spells at every rank, a player setting on Display (off by default): a signature spell gets a card at each rank it can be cast at, as on the character sheet, each casting at its own rank, so nobody has to remember its base rank.
+- Share Life (the spell): casting it, from the HUD, a plan or the character sheet, links the creature targeted to the caster. With PF2e Utility Buttons active and its life link automation on, the creature gets that module's Share Life effect and that module moves the Hit Points. Otherwise ArcHUD does it all: the creature takes half of the damage PF2e applies to it (rounded down) and the caster takes the rest, without resistances or weaknesses, and PF2e's damage card says so. The link ends when the creature is more than 30 feet from the caster, or once either of them is at 0 Hit Points.
+
+### Fixed
+- Spells with a choice of actions or slots (Heal, Harm, Protector Tree, Spirit Link and others) stayed lit when it wasn't the character's turn. They're greyed out like the rest, and still open to plan.
+- Unlinked tokens of the same creature (reinforcements of a creature already in the fight) all took the turn of the first one in the encounter, so a creature that joined late could only act on that one's turn. Each token now has its own place in the initiative order.
+- Undo from the turn's history gave back the actions but not the spell slot, Focus Point or use a cast spent. It gives them back too.
+- Run Plan cast spells and used actions against whatever was targeted at that moment, not the creatures they were planned against, so a spell's effect (Share Life's) could miss its target. Each planned entry targets its own creatures again before it runs.
+- Flurry of Blows (and other activities) planned with their Strikes picked in the composer put only the activity in the plan. Its picked parts now follow it, at no cost, up to a part that moves first.
+- The shield's Raise a Shield in the Strikes tab couldn't be planned. It opens its own view, like Reload, with Raise a Shield and Add to plan; Draw, Grip, Sheathe and the like still happen at once.
+
 ## 1.3.0
 
 ### Added

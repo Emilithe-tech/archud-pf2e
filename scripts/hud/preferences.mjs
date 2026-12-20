@@ -143,6 +143,15 @@ export async function prepareHudAction(actor, actionId, selections = {}, targetT
   return setHudPreferences(actor, { prepared: [...current.prepared.filter(prepared => prepared.combatId === combatId), entry].slice(-12) }, user);
 }
 
+/** The tokens a planned entry was aimed at that are still on the canvas. */
+export function plannedTokens(entry, resolve = uuid => globalThis.fromUuidSync?.(uuid) ?? null) {
+  return (entry?.targets ?? []).flatMap(target => {
+    const document = target?.uuid ? resolve(target.uuid) : null;
+    const token = document?.object ?? null;
+    return token?.actor ? [token] : [];
+  });
+}
+
 export async function removePreparedHudAction(actor, preparedId, user = globalThis.game?.user) {
   const current = getHudPreferences(actor, user);
   return setHudPreferences(actor, { prepared: current.prepared.filter(entry => entry.id !== preparedId) }, user);
