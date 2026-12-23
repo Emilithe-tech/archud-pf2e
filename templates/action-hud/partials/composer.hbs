@@ -297,9 +297,20 @@
       </div>
 
       {{#if composer.out}}
-      <div class="pt-out {{#if composer.out.cards.length}}fb{{/if}}">
+      <div class="pt-out {{#if composer.out.cards.length}}fb{{/if}} {{#with composer.out.many}}many {{#if wide}}wide{{/if}}{{/with}}" {{#with composer.out.many}}data-out-scroll="{{#if wide}}wide{{else}}side{{/if}}"{{/with}}>
         {{#with composer.out.card}}{{> "modules/archud-pf2e/templates/action-hud/partials/outcome.hbs"}}{{/with}}
-        {{#if composer.out.cards.length}}<div class="pt-sqs">{{#each composer.out.cards}}<div class="{{cls}}" data-action="focusTarget" data-token-id="{{id}}" data-tooltip="{{name}}" data-tooltip-direction="UP"><img class="pt-sqimg" src="{{img}}" alt="">{{#if hasDeg}}<button type="button" class="{{degCls}}" data-action="saveCycle" data-token-id="{{id}}" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.ChangeResult'}}">{{degLabel}}</button>{{/if}}<b class="pt-sqdmg">{{amount}}</b>{{#with apply}}<button type="button" class="pt-apply sq {{#if done}}done{{/if}}" data-action="applyDamage" data-token-id="{{tokenId}}" data-multiplier="{{multiplier}}" aria-label="{{label}}" data-tooltip="{{label}}" data-tooltip-direction="UP"><i class="{{icon}}"></i></button>{{/with}}<span class="pt-sqname">{{name}}</span></div>{{/each}}</div>{{/if}}
+        {{#if composer.out.many}}
+        <div class="pt-mts" style="--ah-mt-rows: {{composer.out.many.perColumn}}">
+          {{#each composer.out.cards}}
+          <div class="pt-mt {{#if ally}}ally{{/if}} {{#if focused}}on{{/if}}" data-action="focusTarget" data-token-id="{{id}}">
+            <img src="{{img}}" alt=""><span class="pt-mtname" data-tooltip="{{name}}" data-tooltip-direction="UP">{{name}}</span>
+            {{#if hasDeg}}<button type="button" class="{{degCls}}" data-action="saveCycle" data-token-id="{{id}}" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.ChangeResult'}}">{{degLabel}}</button>{{/if}}
+            {{#if amount}}<b class="pt-mtdmg">{{amount}}</b>{{/if}}
+            {{#with apply}}<button type="button" class="pt-mtap {{#if done}}done{{/if}}" data-action="applyDamage" data-token-id="{{tokenId}}" data-multiplier="{{multiplier}}" aria-label="{{label}}" data-tooltip="{{label}}" data-tooltip-direction="UP"><i class="{{icon}}"></i></button>{{/with}}
+          </div>
+          {{/each}}
+        </div>
+        {{else if composer.out.cards.length}}<div class="pt-sqs">{{#each composer.out.cards}}<div class="{{cls}}" data-action="focusTarget" data-token-id="{{id}}" data-tooltip="{{name}}" data-tooltip-direction="UP"><img class="pt-sqimg" src="{{img}}" alt="">{{#if hasDeg}}<button type="button" class="{{degCls}}" data-action="saveCycle" data-token-id="{{id}}" aria-label="{{localize 'ARCHUD.ActionHud.PF2e.ChangeResult'}}">{{degLabel}}</button>{{/if}}<b class="pt-sqdmg">{{amount}}</b>{{#with apply}}<button type="button" class="pt-apply sq {{#if done}}done{{/if}}" data-action="applyDamage" data-token-id="{{tokenId}}" data-multiplier="{{multiplier}}" aria-label="{{label}}" data-tooltip="{{label}}" data-tooltip-direction="UP"><i class="{{icon}}"></i></button>{{/with}}<span class="pt-sqname">{{name}}</span></div>{{/each}}</div>{{/if}}
       </div>
       {{/if}}
     {{/if}}

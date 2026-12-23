@@ -356,8 +356,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static PARTS = {
     hero: { template: TEMPLATE("hero"), templates: PARTIALS },
-    // A long macro keeps its place across re-renders.
-    main: { template: TEMPLATE("main"), templates: PARTIALS, scrollable: ['[data-mc-scroll="view"]', '[data-mc-scroll="table"]', '[data-mc-scroll="list"]', '[data-mc-scroll="pick"]'] },
+    // A long macro or list of targets keeps its place across re-renders.
+    main: { template: TEMPLATE("main"), templates: PARTIALS, scrollable: ['[data-mc-scroll="view"]', '[data-mc-scroll="table"]', '[data-mc-scroll="list"]', '[data-mc-scroll="pick"]', '[data-out-scroll="side"]', '[data-out-scroll="wide"]'] },
     target: { template: TEMPLATE("target"), templates: PARTIALS },
     rail: { template: TEMPLATE("rail"), templates: PARTIALS }
   };
@@ -430,7 +430,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       const spellDamage = spell ? await spellDamageText(spell, rank, this.#overlay()) : "";
       const areaTokens = spell?.system?.area?.value && area.regionId ? regionTokens(area.regionId) : hud.tokens;
       const areaSaves = spell && area.cast ? savesFromChat(spell, areaTokens, area.castAt ?? 0) : {};
-      composer = buildComposer(this.actor, this.state, { ...hud, targetRows: hud.targetView.rows, ownerEconomy: getCombatEconomy(owner), formulas, spellDamage, areaSaves, focusTokenId: this.state.focusTokenId, askPresentation });
+      composer = buildComposer(this.actor, this.state, { ...hud, targetRows: hud.targetView.rows, ownerEconomy: getCombatEconomy(owner), formulas, spellDamage, areaSaves, focusTokenId: this.state.focusTokenId, targetOrder: this.#targets().map(token => token.id), askPresentation });
       if (!composer) this.state.mid = "cards";
     }
     if (this.state.mid === "cards" && !hud.cards) {
@@ -1166,12 +1166,17 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* Results, area spells, several targets ---------- */
 
+  /** The targets, in the order they were targeted. */
+  #targets() {
+    return (this.state.targetTokens ?? [...(game.user?.targets ?? [])]).filter(Boolean);
+  }
+
   /** The state the panels read, with the creature picked from several targets first (the target column shows it). */
   #focusedState() {
     // A creature the GM clicked: Intel and the target column are both about it.
     const intelToken = this.#intelToken();
     if (intelToken) return { ...this.state, targetTokens: [intelToken] };
-    const tokens = (this.state.targetTokens ?? [...(game.user?.targets ?? [])]).filter(Boolean);
+    const tokens = this.#targets();
     const focus = this.state.focusTokenId;
     if (!focus || !tokens.some(token => token.id === focus)) {
       if (focus && !tokens.some(token => token.id === focus)) this.state.focusTokenId = null;

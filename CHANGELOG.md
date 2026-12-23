@@ -2,6 +2,13 @@
 
 Versions are X.Y.Z: Y goes up for new features, Z for bug fixes. Changes not released yet go under the next version's heading.
 
+## 1.3.2
+
+### Fixed
+- Spells with four targets or more: the target cards covered the composer's Done, Add to plan and Cast buttons, and from seven targets the last ones were behind the bottom bar. Each target is a row now, with its picture, name, result (click it to change it), damage and Apply. Before the cast the rows are beside the spell's details; once it's cast they take that space too, in two columns. A longer list scrolls. Two or three targets keep their cards.
+- A spell's target cards showed each creature's real name, even to a player whose GM hides that name (the Targets list said Unknown Creature). They use the name the player may see.
+- Clicking one of a spell's targets to see it in the target column moved it to the front of the list. It stays where it was.
+
 ## 1.3.1
 
 ### Added

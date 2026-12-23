@@ -733,7 +733,7 @@ function spellComposer(owner, action, state, env) {
   const area = state.area ?? {};
   const shape = active?.system?.area?.value ? active.system.area : null;
   const placed = Boolean(area.regionId && globalThis.canvas?.scene?.regions?.get?.(area.regionId));
-  const tokens = shape ? (placed ? regionTokens(area.regionId) : []) : (env.tokens ?? []);
+  const tokens = shape ? (placed ? regionTokens(area.regionId) : []) : targetsInOrder(env);
   const basic = Boolean(active?.system?.defense?.save?.basic);
   const heals = spellHeals(active, tokens);
   const saveType = defense && defense !== "ac" ? defense : null;
@@ -745,9 +745,10 @@ function spellComposer(owner, action, state, env) {
     const deg = saves[token.id] ?? null;
     const amount = area.damage?.roll ? damageForTarget(token, area.damage.roll, saveType ? deg : "f", { basic }) : null;
     const ally = token.actor?.alliance && owner?.alliance ? token.actor.alliance === owner.alliance : Boolean(token.actor?.hasPlayerOwner);
+    const focused = focusId ? token.id === focusId : index === 0;
     return {
-      id: token.id, name: token.document?.name ?? token.name ?? token.actor?.name ?? "", img: token.document?.texture?.src ?? token.actor?.img ?? "",
-      cls: `pt-sq${ally ? " ally" : ""}${(focusId ? token.id === focusId : index === 0) ? " on" : ""}`,
+      id: token.id, name: visibleName(token, token.document?.name ?? token.name ?? token.actor?.name ?? ""), img: token.document?.texture?.src ?? token.actor?.img ?? "",
+      ally, focused, cls: `pt-sq${ally ? " ally" : ""}${focused ? " on" : ""}`,
       hasDeg: Boolean(area.cast && saveType), degCls: `pt-deg ${deg ?? "none"}`, degLabel: saveLabel(deg),
       amount: amount === null || amount === undefined ? "" : String(amount),
       apply: amount === null || amount === undefined ? null : applyButton(token.id, heals ? -1 : saveType && basic ? SAVE_MULTIPLIER[deg ?? "f"] ?? 1 : 1, area.applied, heals)
@@ -785,8 +786,8 @@ function spellComposer(owner, action, state, env) {
     }),
     desc: summaryText(stripHtml(spell?.system?.description?.value, 2000)),
     rules: rulesBlocks(active?.system?.description?.value ?? spell?.system?.description?.value),
-    // Several creatures: a card each. One: its save (click to roll or change it) and what it takes. None: the roll alone.
-    out: spellOut({ cards, tokens, area, saves, saveType, basic, heals }),
+    // Several creatures: a card or a row each. One: its save (click to roll or change it) and what it takes. None: the roll alone.
+    out: spellOut({ cards, tokens, area, saves, saveType, basic, heals, resolving: Boolean(area.cast && (saveType || deals)) }),
     defaults: chosenVariant ? { overlay: chosenVariant.id, ...(variantActions ? { actions: String(variantActions) } : {}) } : null,
     summary: "",
     foot: footer
@@ -918,8 +919,22 @@ function orderDefaults(order, defaults) {
   return order ? { ...(defaults ?? {}), companion: order.chosen.uuid } : defaults;
 }
 
-/** A spell's outcome column. */
-function spellOut({ cards, tokens, area, saves, saveType, basic, heals }) {
+/** The targets in the order they were targeted: env.tokens starts with the one picked for the target column. */
+function targetsInOrder(env) {
+  const tokens = env.tokens ?? [];
+  const order = env.targetOrder ?? [];
+  return order.length ? [...tokens].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : tokens;
+}
+
+/** From this many targets a spell lists them as rows; three cards are what fits beside its details. */
+const ROWS_FROM = 4;
+
+/**
+ * A spell's outcome column: a card for each of two or three targets, a row for each of more. Once the spell is cast and
+ * there are saves or damage to resolve, the rows take the whole space beside its picture, in two columns.
+ */
+function spellOut({ cards, tokens, area, saves, saveType, basic, heals, resolving = false }) {
+  if (cards.length >= ROWS_FROM) return { kind: "spell", cards, many: { wide: resolving, perColumn: Math.ceil(cards.length / 2) } };
   if (cards.length) return { kind: "spell", cards };
   const one = tokens.length === 1 ? tokens[0] : null;
   const typeIcon = DAMAGE_ICONS[String(area.damage?.split ?? "").split(" ")[1]?.toLowerCase()] ?? "fa-solid fa-burst";
