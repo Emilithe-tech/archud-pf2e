@@ -3018,6 +3018,55 @@ body.arc-players-own #players { display: none; }
 #archud .ah-mid > .pt-pgrip:hover, #archud .ah-mid > .pt-pgrip.hot { background: #5e0000; color: #fff; box-shadow: 0 0 0 2px rgba(216, 195, 132, 0.35), 0 2px 6px rgba(0, 0, 0, 0.45); }
 #archud .ah-mid > .pt-pgrip:focus-visible { outline: 2px solid #e9d7a1; outline-offset: 2px; }
 
+/* Saves a player is asked for (save-prompt.mjs): a row for each in the middle of the screen, in the HUD's theme. */
+#archud-saves {
+  --sv-main: var(--pf-red, var(--color-pf-primary, #5e0000));
+  --sv-edge: rgba(94, 74, 52, 0.6);
+  --sv-ink: #2c2622;
+  --sv-sub: #6b5c4b;
+  --sv-paper: url("../../../systems/pf2e/assets/sheet/background.webp") center / cover no-repeat, #f3e9d2;
+  position: fixed;
+  z-index: 100030;
+  top: 24%;
+  left: 50%;
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(472px, 100vw);
+  max-height: 50vh;
+  padding: 8px 16px 18px;
+  overflow-y: auto;
+  transform: translateX(-50%);
+  color: var(--sv-ink);
+  font-family: Roboto, Signika, sans-serif;
+  pointer-events: auto;
+}
+#archud-saves.ah-panel-plain { --sv-paper: linear-gradient(180deg, #f7f2e8, #ece4d3); }
+#archud-saves.ah-panel-dark, #archud-saves:not(.ah-sheet) {
+  --sv-edge: color-mix(in srgb, var(--pf-gold, #c9a24a) 50%, transparent);
+  --sv-ink: #ece2cf;
+  --sv-sub: #b3a58c;
+  --sv-paper: linear-gradient(180deg, #25222b, #17151b);
+}
+#archud-saves:not(.ah-sheet) { --sv-main: #8a2a22; --sv-paper: linear-gradient(180deg, #22150f, #150d09); }
+#archud-saves .sv-row { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--sv-edge); border-radius: 6px; background: var(--sv-paper); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); }
+#archud-saves img { flex: none; width: 52px; height: 52px; border: 1px solid var(--sv-edge); border-radius: 4px; object-fit: cover; object-position: 50% 0; }
+#archud-saves .sv-who { display: grid; flex: 1; gap: 4px; min-width: 0; }
+#archud-saves .sv-who strong { overflow: hidden; font: 700 17px/1.1 Roboto, Signika, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+#archud-saves .sv-who small { overflow: hidden; color: var(--sv-sub); font: 500 13px/1.2 Roboto, Signika, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+#archud-saves button { all: unset; box-sizing: border-box; cursor: pointer; }
+#archud-saves button:focus-visible { outline: 2px solid var(--sv-ink); outline-offset: 2px; }
+#archud-saves .sv-roll, #archud-saves .sv-deg { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-width: 132px; height: 42px; padding: 0 14px; border-radius: 4px; color: #fff; font: 700 15px/1 Roboto, Signika, sans-serif; white-space: nowrap; }
+#archud-saves .sv-roll { background: var(--sv-main); box-shadow: inset 0 0 0 1px var(--pf-gold, #c9a24a); }
+#archud-saves .sv-roll:hover { filter: brightness(1.2); }
+#archud-saves .sv-roll[disabled] { filter: none; opacity: 0.6; cursor: default; }
+#archud-saves .sv-deg.cs { background: #1d6b2b; }
+#archud-saves .sv-deg.s { background: #1f4a8f; }
+#archud-saves .sv-deg.f { background: #94500f; }
+#archud-saves .sv-deg.cf { background: #8a1616; }
+#archud-saves .sv-x { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 4px; color: var(--sv-sub); font-size: 14px; }
+#archud-saves .sv-x:hover { color: var(--sv-ink); }
+
 /* =====================================================================================================================
    Out of combat: the exploration bar. The portrait in the bar's left end (name, class, Hero Points, conditions, HP, and
    Sheet · Party · Treat Wounds · Rest in its plate), Checks · Skills · Downtime, the exploration activity; each opens a

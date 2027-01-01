@@ -15,6 +15,7 @@ import { creatureKey, factText, factValue, falseHitPoints, iwrSlug, knownFacts, 
 import { actorArt, cardView, costOf, heroGauges, tokenDistance, actorToken } from "./projection.mjs";
 import { activityOf, activityStrikeFits, activityView, rollToggles, toggleActivity } from "./activity.mjs";
 import { CHANGE_COSTS, CHANGE_KINDS, CHANGE_WHEN } from "./custom-actions.mjs";
+import { savesToRoll } from "./area-saves.mjs";
 import { actionKind, coveredBy, kindName, liveBundle } from "./bundles.mjs";
 import { spellSummary } from "./spells.mjs";
 import { orderChoice, orderChoices, orderTrait } from "./companion-hud.mjs";
@@ -758,7 +759,11 @@ function spellComposer(owner, action, state, env) {
     const done = { label: L(P("Done")), icon: "fa-solid fa-check", action: "back", disabled: false, reason: "" };
     const rollIt = { label: L(P(heals ? "Healing" : "Damage")), icon: heals ? "fa-solid fa-heart" : "fa-solid fa-burst", action: "rollSpellDamage", disabled: false, reason: "" };
     if (shape && !placed && !area.cast) footer = { ...footer, primary: { label: L(P("PlaceArea")), icon: "fa-solid fa-bullseye", action: "placeArea", disabled: false, reason: "" } };
-    else if (area.cast) footer = { chat: footer.chat, plan: false, hold: null, secondary: null, primary: deals && !area.damage ? rollIt : done };
+    else if (area.cast) {
+      const saving = saveType && !heals && tokens.length > 1 ? savesToRoll(tokens, saves, active) : [];
+      footer = { chat: footer.chat, plan: false, hold: null, secondary: null, primary: deals && !area.damage ? rollIt : done,
+        alt: saving.length ? { label: L(P("RollSaves")), action: "rollSaves" } : null };
+    }
   }
   return {
     kind: "spell", title: action.name,

@@ -13,6 +13,12 @@ const waiting = new Map(); // request id -> settle(answer)
 
 const token = id => globalThis.canvas?.tokens?.get?.(id) ?? null;
 
+/**
+ * Take one entry out of a list kept in a creature's flags. Foundry doesn't tell the open windows about a single entry
+ * deleted from an unlinked token's flags, so there the entry is emptied instead; an empty entry counts as gone.
+ */
+export const dropEntry = (actor, list, id) => (actor.isToken ? actor.setFlag(MODULE_ID, `${list}.${id}`, null) : actor.unsetFlag(MODULE_ID, `${list}.${id}`));
+
 /** Whether this user owns the creature on this token (a GM owns them all). */
 export function ownsTarget(tokenId, { user = globalThis.game?.user } = {}) {
   if (!tokenId) return false;
@@ -153,6 +159,28 @@ function revertedContent(content) {
   return box.innerHTML;
 }
 
+const UNDO_WAIT = 2_000;
+
+/**
+ * PF2e's undoDamage returns before its update has been made, so a second one on the same creature would start from the
+ * Hit Points before the first. This waits for that update.
+ */
+async function undoAndWait(creature, applied) {
+  const hooks = globalThis.Hooks;
+  if (typeof hooks?.on !== "function" || (!applied.updates?.length && !applied.shield)) return creature.undoDamage(applied);
+  let finish;
+  const updated = new Promise(resolve => { finish = resolve; });
+  const hookId = hooks.on("updateActor", (actor, _changes, options) => { if (options?.damageUndo && actor?.uuid === creature.uuid) finish(); });
+  const timer = setTimeout(finish, UNDO_WAIT);
+  try {
+    await creature.undoDamage(applied);
+    await updated;
+  } finally {
+    clearTimeout(timer);
+    hooks.off("updateActor", hookId);
+  }
+}
+
 const canChange = (document, user) => Boolean(user?.isGM || document?.canUserModify?.(user, "update") || document?.isOwner);
 
 /**
@@ -168,7 +196,7 @@ export async function revertDamage(ids, { messages = globalThis.game?.messages, 
     const ref = message.flags?.pf2e?.context?.target ?? {};
     const hit = globalThis.fromUuidSync?.(ref.token ?? "")?.actor ?? globalThis.fromUuidSync?.(ref.actor ?? "") ?? null;
     if (!hit?.flags?.[MODULE_ID]?.incoming?.[message.id]) continue;
-    if (hit.isOwner) await hit.unsetFlag(MODULE_ID, `incoming.${message.id}`);
+    if (hit.isOwner) await dropEntry(hit, "incoming", message.id);
     else left = true;
   }
   for (const taken of damageTakenFrom(damage, messages)) {
@@ -176,7 +204,7 @@ export async function revertDamage(ids, { messages = globalThis.game?.messages, 
     const creature = globalThis.fromUuidSync?.(applied.uuid) ?? null;
     if (typeof creature?.undoDamage !== "function") continue;
     if (!creature.isOwner || !canChange(taken, user)) { left = true; continue; }
-    await creature.undoDamage(applied);
+    await undoAndWait(creature, applied);
     const content = revertedContent(taken.content);
     await taken.update({ [`flags.pf2e.appliedDamage.isReverted`]: true, ...(content === null ? {} : { content }) });
     if (!names.includes(creature.name)) names.push(creature.name);

@@ -21,6 +21,7 @@ import { completeActivity, coveredBy, liveBundle, openingBundle } from "./bundle
 import { applyDraft, changeDraft, editDraft, plainReading, resetDraft } from "./custom-actions.mjs";
 import { composerEvent, executeHudAction, findHudAction, findStrike, spendHudActions, strikeUsage } from "./execution.mjs";
 import { DEGREES, attackLabel, checkResult, damageDetail, damageSummary, mustRollDamage, rerollWithHeroPoint, withDamageMessage, placeSpellArea, regionTokens, rollDamageAfterStrike, rollSpellDamage, rollStrikeDamage, rollTargetSave, savesFromChat, spellAtRank, spellDamageText, strikeResult, targetTokens } from "./outcomes.mjs";
+import { rollSaves, savesToRoll } from "./area-saves.mjs";
 import { getTargetIntelPresentation, isAlly } from "./target-intel.mjs";
 import { dropHeldAction, fireHeldAction, holdHudAction } from "./held.mjs";
 import { applyRoll, ownsTarget, requestApply } from "./damage-relay.mjs";
@@ -319,6 +320,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       targetMember: ArcHud.#onTargetMember,
       openSheet: ArcHud.#onOpenSheet,
       rollSave: ArcHud.#onRollSave,
+      rollSaves: ArcHud.#onRollSaves,
       toggleMinimized: ArcHud.#onToggleMinimized,
       rollInitiative: ArcHud.#onRollInitiative,
       rollNpcInitiative: ArcHud.#onRollNpcInitiative,
@@ -377,6 +379,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   #context = null;
   #motion = new Set();
   #applying = new Set(); // token ids whose damage is being applied (a player's waits for the GM)
+  #rollingSaves = false; // Roll saves is under way (a player's waits for the GM)
   #incomingHidden = new Set(); // hits applied from this window whose entry hasn't cleared yet
   #incomingShown = ""; // the hit whose flag is on screen, so a new one slides out and a redraw doesn't
   #queueHidden = new Set(); // hits applied or dismissed from the GM's damage queue whose entry hasn't cleared yet
@@ -1830,7 +1833,8 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
       await this.#activityOptionsOff(action.ownerActor ?? this.actor, action);
       await this.#activityFromOption(action.ownerActor ?? this.actor, action);
     }
-    const result = await this.#execute(action, { selections: this.#picks(), event });
+    const areaTokens = action.kind === "spell" && composer.area?.regionId ? regionTokens(composer.area.regionId) : null;
+    const result = await this.#execute(action, { selections: this.#picks(), event, areaTokens });
     // An order opens the HUD of the creature it went to.
     const ordered = result?.success ? this.#orderedToken(action, result) : null;
     if (ordered) {
@@ -2014,7 +2018,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   #incomingContext(options = {}) {
     const actor = this.actor;
     const pending = actor?.flags?.[MODULE_ID]?.incoming ?? {};
-    for (const id of this.#incomingHidden) if (!Object.hasOwn(pending, id)) this.#incomingHidden.delete(id);
+    for (const id of this.#incomingHidden) if (!pending[id]) this.#incomingHidden.delete(id);
     const drawn = options.parts ? options.parts.includes("hero") : true;
     let view = incomingView(actor, { open: this.state.incomingOpen, block: this.state.incomingBlock, hidden: this.#incomingHidden });
     if (view?.open && view.id !== this.state.incomingId) {
@@ -2311,6 +2315,34 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const next = DEGREES[(DEGREES.indexOf(current) + 1 + DEGREES.length) % DEGREES.length] ?? "f";
     composer.area = { ...(composer.area ?? {}), saves: { ...(composer.area?.saves ?? {}), [id]: next } };
+    this.render({ parts: ["main"] });
+  }
+
+  /**
+   * Roll saves: each creature the spell hit that has no result yet rolls its own.
+   * @this {ArcHud}
+   */
+  static async #onRollSaves(event) {
+    event?.stopPropagation?.();
+    const composer = this.state.composer;
+    const action = this.#action(composer.actionId);
+    const base = action?.kind === "spell" ? this.#spellOf(action) : null;
+    if (!base || !composer.area?.cast || this.#rollingSaves) return;
+    const overlay = this.#overlay();
+    const spell = spellAtRank(base, null, overlay);
+    const area = composer.area;
+    const tokens = spell.system?.area?.value ? (area.regionId ? regionTokens(area.regionId) : []) : this.#targets();
+    const results = { ...savesFromChat(base, tokens, area.castAt ?? 0), ...(area.saves ?? {}) };
+    const pending = savesToRoll(tokens, results, spell);
+    if (!pending.length) return;
+    this.#rollingSaves = true;
+    try {
+      if (!await rollSaves(action.ownerActor ?? this.actor, pending, { entryId: action.entryId, spellId: action.spellId, overlay })) {
+        ui.notifications?.warn?.(game.i18n.localize("ARCHUD.ActionHud.PF2e.SavesNoAnswer"));
+      }
+    } finally {
+      this.#rollingSaves = false;
+    }
     this.render({ parts: ["main"] });
   }
 
@@ -3362,7 +3394,7 @@ export class ArcHud extends HandlebarsApplicationMixin(ApplicationV2) {
   requestSave(request = {}) {
     if (request.actorUuid && ![this.actor?.uuid, this.actor?.id].includes(request.actorUuid)) return false;
     const label = request.label ?? game.i18n.format("ARCHUD.ActionHud.SaveSave", { save: game.i18n.localize(`ARCHUD.ActionHud.PF2e.Saves.${request.key}`) });
-    this.state.requestedSave = { key: request.key, dc: request.dc ?? null, label: request.dc ? `${label} · DC ${Number(request.dc)}` : label };
+    this.state.requestedSave = { key: request.key, dc: request.dc ?? null, label: request.dc ? `${label}, DC ${Number(request.dc)}` : label };
     this.render({ parts: ["main"] });
     return true;
   }

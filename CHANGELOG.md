@@ -2,6 +2,17 @@
 
 Versions are X.Y.Z: Y goes up for new features, Z for bug fixes. Changes not released yet go under the next version's heading.
 
+## 1.4.0
+
+### Added
+- Roll saves, a button in a spell's composer once it's cast at two creatures or more: every creature without a result rolls its own save, one after another, with its own modifiers. When a player clicks it, the GM's window rolls for the creatures the player doesn't own. Player characters are left out, so their players roll their own; a click on their result still rolls it. A result already there is kept, and a click still changes it.
+- Ask players for saves, a GM setting on Automation (off by default): when a spell cast from the HUD calls for a save from a player's creature, that player gets a button to roll it in the middle of their screen, with the HUD open or closed. One click rolls it against the spell's DC, shows the result, and fills in the caster's target card. Saves that follow a spell attack (Disintegrate) aren't asked for.
+
+### Fixed
+- Damage applied to or dismissed from an unlinked token (most monsters) could stay in the Damage Queue, and on that creature's portrait, until Foundry was reloaded. It goes away at once, as does damage taken back with Undo. An ability's recharge on such a token clears the same way.
+- Undoing an action that hit the same creature more than once could give back only some of its Hit Points. It gives them all back.
+- Several of the same creature in a spell's area all took the result of whichever one rolled its save last, so a penalty on one of them made no difference to it. Each creature keeps its own save, rolled with its own modifiers.
+
 ## 1.3.2
 
 ### Fixed

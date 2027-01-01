@@ -37,7 +37,9 @@ Picking a card opens it here with its choices. **Back** or Esc returns to the ca
 
 **Strikes.** Pick the attack (first, second, third), a versatile weapon's damage type, and the ammunition. Draw, Sheathe, Reload and changing your grip are here too. A hit rolls its damage by itself, and a critical hit rolls critical damage. A Hero Point rerolls the last check.
 
-**Spells.** Pick the rank, and the version if the spell has more than one, like Heal. **Place area** puts the area on the map, and every creature inside is added. After you cast, click a creature's result to change it if the table rules otherwise, then apply its damage. Four targets or more show as a list.
+**Spells.** Pick the rank, and the version if the spell has more than one, like Heal. **Place area** puts the area on the map, and every creature inside is added. After you cast, **Roll saves** rolls a save for each creature, except player characters. Click a creature's result to change it if the table rules otherwise, then apply its damage. Four targets or more show as a list.
+
+**Saves against spells.** With **Ask players for saves** on, a spell cast from the HUD at a player's creature puts a button in the middle of that player's screen: one click rolls the save and shows the result. It works with the HUD closed too.
 
 ![Heal's four versions, each with its cost and range](images/heal.webp)
 

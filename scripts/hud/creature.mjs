@@ -11,6 +11,7 @@
  */
 import { MODULE_ID, SAVE_KEYS, number } from "./constants.mjs";
 import { liveBundle } from "./bundles.mjs";
+import { dropEntry } from "./damage-relay.mjs";
 import { mapIndex } from "./economy.mjs";
 import {
   activeConditions, actorLevel, armorClass, hitPoints, immunitiesWeaknessesResistances, perceptionModifier, saveModifier, strikesOf
@@ -176,11 +177,11 @@ export function rechargeLeft(actor, itemId, combat = globalThis.game?.combat) {
 
 export async function setRecharge(actor, itemId, rounds, combat = globalThis.game?.combat) {
   if (!actor?.isOwner || !itemId) return;
-  if (!combat || !(number(rounds) > 0)) return actor.unsetFlag(MODULE_ID, `recharge.${itemId}`);
+  if (!combat || !(number(rounds) > 0)) return dropEntry(actor, "recharge", itemId);
   return actor.setFlag(MODULE_ID, `recharge.${itemId}`, { combatId: combat.id, ready: number(combat.round) + number(rounds), rolled: number(rounds) });
 }
 
-export const clearRecharge = (actor, itemId) => actor?.isOwner ? actor.unsetFlag(MODULE_ID, `recharge.${itemId}`) : null;
+export const clearRecharge = (actor, itemId) => actor?.isOwner ? dropEntry(actor, "recharge", itemId) : null;
 
 /** The ability a "Recharge Poison Breath" roll is about, on the creature that rolled it. */
 export function rechargeItemFor(actor, flavor, { recent = [] } = {}) {

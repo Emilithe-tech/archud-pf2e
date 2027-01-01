@@ -10,7 +10,7 @@
  */
 import { MODULE_ID, number, setting } from "./constants.mjs";
 import { resultsVisible } from "./chat.mjs";
-import { APPLY_KINDS, applyRoll } from "./damage-relay.mjs";
+import { APPLY_KINDS, applyRoll, dropEntry } from "./damage-relay.mjs";
 import { getCombatEconomy } from "./economy.mjs";
 import { spendHudReaction } from "./execution.mjs";
 import { attackLabel, degreeId } from "./outcomes.mjs";
@@ -78,6 +78,7 @@ export function waiting(actor, { messages = globalThis.game?.messages, hidden = 
   const entries = actor?.flags?.[MODULE_ID]?.[FLAG];
   if (!entries || typeof entries !== "object") return [];
   return Object.entries(entries)
+    .filter(([, entry]) => entry)
     .map(([id, entry]) => ({ id, at: number(entry?.at), message: messages?.get?.(id) ?? null }))
     .filter(entry => entry.message && !hidden?.has?.(entry.id))
     .sort((a, b) => a.at - b.at);
@@ -220,20 +221,20 @@ export async function settleDamage(message, { game = globalThis.game, lead = isL
   if (!entries || !Object.keys(entries).length || !writesFor(message, actor, { game, lead })) return false;
   const source = message.flags?.[MODULE_ID]?.source ?? null;
   let id = null;
-  if (source) id = Object.hasOwn(entries, source) ? source : null;
+  if (source) id = entries[source] ? source : null;
   else {
     const origin = message.flags?.pf2e?.origin?.uuid ?? null;
     if (origin) id = waiting(actor, { messages: game?.messages }).find(entry => sameRef(entry.message.flags?.pf2e?.origin?.uuid, origin))?.id ?? null;
   }
   if (!id) return false;
-  await actor.unsetFlag(MODULE_ID, `${FLAG}.${id}`);
+  await dropEntry(actor, FLAG, id);
   return true;
 }
 
 /** Take a hit off the creature without applying it (its owner, or the GM). */
 export async function dismissIncoming(actor, id) {
   if (!actor?.isOwner || !id || !actor.flags?.[MODULE_ID]?.[FLAG]?.[id]) return false;
-  await actor.unsetFlag(MODULE_ID, `${FLAG}.${id}`);
+  await dropEntry(actor, FLAG, id);
   return true;
 }
 

@@ -52,6 +52,7 @@ These apply to the whole world.
 | **Movement cost** | Whether a creature can split its Speed over several moves | Max movement |
 | **Activities pay for their actions** | What an activity includes costs nothing more | On |
 | **Apply damage automatically** | Hits apply as they're rolled, without waiting on the portrait | Off |
+| **Ask players for saves** | A player whose creature has to save against a spell gets a button to roll it, then sees the result | Off |
 | **Apply Dying at 0 HP** | Dying and Wounded, by PF2e's rules | On |
 | **Whisper Recall Knowledge reveals** | Tells the player what their check revealed | On |
 | **Whisper mechanic reveals** | Tells the GM what Mechanic auto reveal showed | Off |

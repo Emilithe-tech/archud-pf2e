@@ -1,3 +1,4 @@
+import { syncSavePrompt } from "./hud/save-prompt.mjs";
 import { DEFAULT_HEALTH_BANDS, DEFAULT_RECALL_ORDER, HEALTH_INDICATION_LABELS, HP_DISPLAY_LABELS, MODULE_ID, RECALL_FALSE_LABELS, REVEAL_MODES, REVEAL_MODE_LABELS } from "./hud/constants.mjs";
 
 export function registerSettings() {
@@ -145,6 +146,11 @@ export function registerSettings() {
     name: "Apply damage automatically",
     hint: "A hit's damage goes on the creature it hit as soon as it's rolled, instead of waiting on that creature's portrait for its owner to take it. Shield Block and other reactions are left to the table.",
     scope: "world", config: true, restricted: true, type: Boolean, default: false
+  });
+  register("promptSaves", {
+    name: "Ask players for saves",
+    hint: "A player whose creature has to save against a spell gets a button to roll it, then sees the result.",
+    scope: "world", config: true, restricted: true, type: Boolean, default: false, onChange: () => syncSavePrompt()
   });
   register("autoDying", {
     name: "Apply Dying at 0 HP",

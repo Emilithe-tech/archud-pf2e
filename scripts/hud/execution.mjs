@@ -10,6 +10,7 @@ import { commandCompanion, economyAfter, ensureCombatEconomy, mapIndex } from ".
 import { commandLine, commandOrder, orderTrait } from "./companion-hud.mjs";
 import { bundleEnv, pf2eAction, strikesOf } from "./pf2e.mjs";
 import { recordRecentAction } from "./preferences.mjs";
+import { askFor, tagCast } from "./save-prompt.mjs";
 import { castSpent, castStock, collectSpellData } from "./spells.mjs";
 import { actionUndoRecord, appendUndoChanges } from "./undo.mjs";
 import { openingBundle, settleAction, storedBundle } from "./bundles.mjs";
@@ -313,7 +314,7 @@ export function spellVariantActions(variant) {
   return /^[1-3]$/.test(time) ? Number(time) : null;
 }
 
-async function runSpell(actor, action, { selections }) {
+async function runSpell(actor, action, { selections, areaTokens = null }) {
   const collection = actor.spellcasting?.collections?.get?.(action.entryId);
   const spell = collection?.get?.(action.spellId) ?? actor.items?.get?.(action.spellId);
   if (!collection || !spell) return { ...cancelled, reason: "That spell is no longer prepared or known." };
@@ -325,8 +326,14 @@ async function runSpell(actor, action, { selections }) {
   const casting = variant ? spell.loadVariant?.({ overlayIds: [variant.id], castRank: option.rank }) ?? spell : spell;
   const item = spell.parentItem ?? null;
   const before = castStock(actor, collection.entry, spell, item);
-  if (item?.consume) await item.consume();
-  else await collection.entry.cast(casting, castOptions);
+  const aimed = areaTokens ?? [...(globalThis.game?.user?.targets ?? [])];
+  const stopTagging = tagCast(askFor(actor, collection.entry, casting, option.rank, variant?.id, aimed));
+  try {
+    if (item?.consume) await item.consume();
+    else await collection.entry.cast(casting, castOptions);
+  } finally {
+    stopTagging();
+  }
   // what undoing it gives back
   const cast = castSpent(before, castStock(actor, collection.entry, spell, item), { entryId: action.entryId, spellId: (spell.original ?? spell).id, itemId: item?.id ?? "" });
   const actions = variant ? spellVariantActions(variant.spell) : null;
@@ -393,7 +400,7 @@ export function spellOpening(actor, action, economy = null) {
   return used ? null : opens;
 }
 
-export async function executeHudAction(actor, actionOrId, { selections = {}, targetToken = [...(globalThis.game?.user?.targets ?? [])][0] ?? null, event = null, costOverride = null, toggle = "" } = {}) {
+export async function executeHudAction(actor, actionOrId, { selections = {}, targetToken = [...(globalThis.game?.user?.targets ?? [])][0] ?? null, event = null, costOverride = null, toggle = "", areaTokens = null } = {}) {
   const looked = await findHudAction(actor, actionOrId);
   if (!actor || !looked) return { success: false, reason: "That action is no longer available." };
   const picks = selections ?? {};
@@ -414,7 +421,7 @@ export async function executeHudAction(actor, actionOrId, { selections = {}, tar
   const runner = RUNNERS[action.kind] ?? runProvided;
   let outcome;
   try {
-    outcome = await asHud(() => runner(actor, action, { selections: picks, event, targetToken, economy }));
+    outcome = await asHud(() => runner(actor, action, { selections: picks, event, targetToken, economy, areaTokens }));
   } catch (error) {
     console.error(`${MODULE_ID} | ${action.name} failed`, error);
     globalThis.ui?.notifications?.error?.(`${action.name} could not be completed.`);

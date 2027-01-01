@@ -303,20 +303,33 @@ export function targetTokens(tokens) {
   return null;
 }
 
+/**
+ * Whether the creature on this token made the roll. Unlinked tokens of one creature share its actor id, so only their
+ * token tells them apart; a linked creature is the same one whichever of its tokens (or none) the roll came from.
+ */
+function rolledBy(message, token) {
+  const speaker = message.speaker ?? {};
+  return speaker.token === token.id || (!token.actor?.isToken && Boolean(speaker.actor) && speaker.actor === token.actor?.id);
+}
+
+/** How the creature on this token did on this message's save against the spell; null when the message is something else. */
+export function saveDegree(message, spell, token) {
+  const flags = message?.flags?.pf2e;
+  if (flags?.context?.type !== "saving-throw" || !rolledBy(message, token)) return null;
+  const origin = String(flags.origin?.uuid ?? "");
+  if (spell?.id && !origin.includes(spell.id) && flags.origin?.name !== spell.name) return null;
+  return degreeId(flags.context.outcome);
+}
+
 /** Each target's save against this spell, read from the save rolls in chat (whoever rolled them) since it was cast. */
 export function savesFromChat(spell, tokens, since = 0) {
   const results = {};
   const messages = [...(globalThis.game?.messages?.contents ?? globalThis.game?.messages ?? [])].slice(-80);
   for (const message of messages) {
-    const flags = message?.flags?.pf2e;
-    if (flags?.context?.type !== "saving-throw" || number(message.timestamp) < since) continue;
-    const origin = String(flags.origin?.uuid ?? "");
-    if (spell?.id && !origin.includes(spell.id) && flags.origin?.name !== spell.name) continue;
-    const degree = degreeId(flags.context.outcome);
-    if (!degree) continue;
+    if (number(message?.timestamp) < since) continue;
     for (const token of tokens) {
-      const actorUuid = token.actor?.uuid;
-      if (flags.context.actor === actorUuid || message.speaker?.token === token.id || message.speaker?.actor === token.actor?.id) results[token.id] = degree;
+      const degree = saveDegree(message, spell, token);
+      if (degree) results[token.id] = degree;
     }
   }
   return results;
